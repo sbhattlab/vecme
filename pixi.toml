@@ -48,6 +48,9 @@ PYTHONPATH = "$PIXI_PROJECT_ROOT"
 [feature.paper.tasks]
 # Every paper script and plot on tiny simulated inputs, on the CPU (CI runs it)
 check-paper = { cmd = "python -m paper.check_entry_points", depends-on = ["build"] }
+# MAPLE and DIPPER into extern/ (scripts/install_baselines.sh); extra arguments go to the script, e.g.
+#   pixi run -e paper install_baselines maple
+install_baselines = "bash scripts/install_baselines.sh"
 # The paper's scripts (paper/), in the order they run; extra arguments go to the script, e.g.
 #   pixi run -e paper download_data --sources rnasim
 # Each one's --help lists its options. The ones that run vecme or the paper's tools need `pixi run build` first.
