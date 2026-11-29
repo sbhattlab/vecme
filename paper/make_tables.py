@@ -66,7 +66,9 @@ REPLICATES = 5
 DIPPER_ONCE_FROM = 1_000_000
 CPU_LARGEST = 100_000
 COMPARED = ["P2V", "DIPPER", "FastTree-ME", "VFT-ME", "FastTree-ML", "VFT-ML"]
-TIMING = "initialisation+refinement+branch estimation; excludes input conversion/loading and diagnostic RF evaluation"
+# What VecME's time covers: the whole run of vecme's report ("time"), as the other programs are timed.
+# Records converted from other code say what theirs covers (time_scope).
+TIMING = "whole run: from the program's start to the tree written, reading the input included"
 SD = "sample SD (ddof=1); blank for one measurement"
 
 GPU_MODELS = {
@@ -302,6 +304,8 @@ def our_runs(results: Path, experiment: str) -> pd.DataFrame:
         score = sidecar(path, "score")
         evaluation = sidecar(path, "eval")
         backbone = sidecar(path, "backbone")
+        if "time" not in report:
+            raise SystemExit(f"{path}: no whole-run time ('time')")
         rows.append(
             {
                 "set": path.parent.parent.name,
@@ -310,9 +314,11 @@ def our_runs(results: Path, experiment: str) -> pd.DataFrame:
                 "seed": int(m[2]),
                 "cap": int(m[3]) if m[3] else details["settings"].get("representative_cap", ""),
                 "sites": details["input"]["sites"],
-                "time_s": t["start_tree"] + t["search"] + t["branch_lengths"],
+                "time_s": report["time"],
+                "stages_time_s": t["start_tree"] + t["search"] + t["branch_lengths"],
                 "topology_time_s": t["start_tree"] + t["search"],
                 "branch_time_s": t["branch_lengths"],
+                "timing_scope": report.get("time_scope", TIMING),
                 "host_memory_mb": details["memory"]["host_ram_mib"],
                 "gpu_memory_peak_mib": (
                     details["memory"].get("gpu_memory_peak_mib", "") if gpus else ""
@@ -443,6 +449,7 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
             "replicate": runs.groupby(["set", "n"]).cumcount(),
             "alignment_columns": runs["sites"],
             "time_s": runs["time_s"],
+            "stages_time_s": runs["stages_time_s"],
             "topology_time_s": runs["topology_time_s"],
             "branch_time_s": runs["branch_time_s"],
             "rf_pct": runs["rf_pct"],
@@ -458,7 +465,7 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
             "gpu_memory_peak_mib": runs["gpu_memory_peak_mib"],
             "source_path": runs["source_path"],
             "source_key": "vecme report",
-            "timing_scope": TIMING,
+            "timing_scope": runs["timing_scope"],
         }
     )
     aggregate = per_run.groupby(["dataset", "n"], sort=False).agg(
@@ -473,6 +480,7 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         gpu_model=("gpu_model", one_of("GPU models")),
         cpu_threads=("cpu_threads", one_of("CPU thread counts")),
         source_paths=("source_path", "|".join),
+        timing_scope=("timing_scope", one_of("timing scopes")),
     )
     aggregate = aggregate.reset_index()
     aggregate.insert(2, "initialisation", "sample")
@@ -485,7 +493,6 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     aggregate.loc[at_base, "backbone_rf_pct_sd"] = pd.NA
     aggregate = aggregate.assign(
         source_key="vecme report",
-        timing_scope=TIMING,
         large_scale_design=aggregate["n"].map(
             lambda n: "100k-backbone microclade expansion" if n >= SIZES_EXPANDED else ""
         ),
@@ -594,7 +601,7 @@ def table_maple(results: Path) -> Outputs:
                 "exact_check_eta": "",
                 "source_path": r["source_path"],
                 "source_key": "vecme report; .eval.json",
-                "timing_scope": TIMING,
+                "timing_scope": r["timing_scope"],
                 "hardware_note": "",
                 "resolved_metric": "fraction of true splits missing among branches >=1 expected substitution",
             }
@@ -853,7 +860,11 @@ def table_baseline_10k(results: Path) -> Outputs:
             lambda m: "vecme report" if keys[m] in ours else f"methods.{keys[m]}"
         ),
         timing_scope=rows["method"].map(
-            lambda m: TIMING if keys[m] in ours else "archived comparator process wall time"
+            lambda m: (
+                one(set(ours[keys[m]]["timing_scope"]), "timing scopes")
+                if keys[m] in ours
+                else "archived comparator process wall time"
+            )
         ),
         interpretation="CPU ME/ML and random VecME are random-start search stress tests; "
         "hardware differs",
@@ -1439,10 +1450,10 @@ def table_viridian(results: Path) -> Outputs:
 
 
 def table_viridian_time(results: Path) -> Outputs:
-    """Collects Fig. 3b's data: the time to a tree of the Viridian genomes. Our runs: the tree step
-    on one GPU and the recorded runs on one and eight B200 GPUs, timed as the paper times its runs
-    (start tree, search, branch lengths); CMAPLE's wall time; MAPLE's as reported:
-    results -> {viridian_time.tsv}."""
+    """Collects Fig. 3b's data: the time to a tree of the Viridian genomes, every run timed whole
+    (reading included). Our runs: the tree step on one GPU (its report's whole-run time) and the
+    recorded runs on one and eight B200 GPUs (their job's start/done stamps); CMAPLE's wall time;
+    MAPLE's as reported: results -> {viridian_time.tsv}."""
     paths = {
         "our tree": results / "viridian" / "tree.json",
         "B200 runs": results / B200_VIRIDIAN,
@@ -1451,7 +1462,10 @@ def table_viridian_time(results: Path) -> Outputs:
     if missing := [f"{name} ({path})" for name, path in paths.items() if not path.exists()]:
         raise MissingResults(f"viridian_time: no {', '.join(missing)}")
     ours, cmaple = read_json(paths["our tree"]), read_json(paths["CMAPLE"])
-    b200 = [json.loads(line)["record"] for line in paths["B200 runs"].read_text().splitlines()]
+    b200_lines = [json.loads(line) for line in paths["B200 runs"].read_text().splitlines()]
+    if any("whole_process_s" not in line for line in b200_lines):
+        raise MissingResults(f"viridian_time: no whole-process time in {paths['B200 runs']}")
+    b200 = [line["record"] | {"whole_process_s": line["whole_process_s"]} for line in b200_lines]
     details = ours["details"]
     genomes = [details["input"]["sequences"], cmaple["genomes"], *(r["N"] for r in b200)]
     if not b200 or set(genomes) != {VIRIDIAN_GENOMES}:
@@ -1463,7 +1477,6 @@ def table_viridian_time(results: Path) -> Outputs:
         raise MissingResults(
             f"viridian_time: our run is not on one GPU model: {details['devices']}"
         )
-    stages = details["time"]
     rows = [
         {
             "program": "VecME",
@@ -1471,7 +1484,7 @@ def table_viridian_time(results: Path) -> Outputs:
             "unit": "GPU",
             "model": gpus.pop(),
             "cpu_threads": threads_of(paths["our tree"], details),
-            "time_s": stages["start_tree"] + stages["search"] + stages["branch_lengths"],
+            "time_s": ours["time"],
             "source": "measured",
         }
     ]
@@ -1482,7 +1495,7 @@ def table_viridian_time(results: Path) -> Outputs:
             "unit": "GPU",
             "model": short_gpu(r["gpu_name"]),
             "cpu_threads": r["cpu_threads"],
-            "time_s": r["dt_mb_gpu"] + r["dt_bl_gpu"],  # start tree and search, branch lengths
+            "time_s": r["whole_process_s"],
             "source": "measured",
         }
         for r in sorted(b200, key=lambda r: r["n_gpus"])
