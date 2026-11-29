@@ -1,4 +1,4 @@
-"""Fig. 3d: the Viridian SARS-CoV-2 genomes sampled each month by variant, and how finely our tree places
+"""Fig. 3c: the Viridian SARS-CoV-2 genomes sampled each month by variant, and how finely our tree places
 them, by sampling month.
 
 Top: the genomes sampled each month, stacked by variant group. Bottom: for each genome, the smallest clade
@@ -12,9 +12,9 @@ Flow:    the months at the 70% threshold, checked for gaps
            |
            v
          genomes per month by variant (stacked areas) above the resolution curve, on one month axis
-Outputs: img/fig3/fig3d_sarscov2_resolution.{pdf,svg,png}
+Outputs: img/fig3/fig3c_sarscov2_resolution.{pdf,svg,png}
 
-    pixi run -e paper python -m plots.fig3d_sarscov2_resolution
+    pixi run -e paper python -m plots.fig3c_sarscov2_resolution
 """
 
 import matplotlib.pyplot as plt
@@ -29,7 +29,7 @@ from plots.utils import parser, read_tsv, save
 # the resolution axes are the taller, room for their y label on two lines
 BOTTOM, CLADES_HEIGHT, GAP, COUNTS_HEIGHT, TOP = 14.8, 39.0, 1.5, 26.6, 3.0
 HEIGHT = BOTTOM + CLADES_HEIGHT + GAP + COUNTS_HEIGHT + TOP
-FIGSIZE = (180 / 25.4, HEIGHT / 25.4)  # the full page width, below Figs 3a-c
+FIGSIZE = (180 / 25.4, HEIGHT / 25.4)  # the full page width, below Figs 3a,b
 LEFT, RIGHT = 0.16, 0.99  # of both axes
 COUNTS_AXES = ((BOTTOM + CLADES_HEIGHT + GAP) / HEIGHT, COUNTS_HEIGHT / HEIGHT)  # bottom, height
 CLADES_AXES = (BOTTOM / HEIGHT, CLADES_HEIGHT / HEIGHT)
@@ -131,7 +131,7 @@ def main() -> None:
     ax.set_axisbelow(True)
     for a in (counts, ax):
         a.yaxis.set_label_coords(YLABEL_X, 0.5)
-    save(fig, args.img_dir, "fig3d_sarscov2_resolution", bbox_inches=None)
+    save(fig, args.img_dir, "fig3c_sarscov2_resolution", bbox_inches=None)
 
 
 if __name__ == "__main__":

@@ -67,7 +67,7 @@ FIG2_PANEL: Final = (88 / 25.4, 74 / 25.4)
 # The datasets of the scaling figures (S1-S3) and their figure numbers
 SCALING_FIGURES: Final = {"rnasim": "figS1", "jc10k": "figS2", "yule10k": "figS3"}
 
-# VecME's datasets, for the figures that draw them as series (Fig. 3c takes their colours):
+# VecME's datasets, for the figures that draw them as series:
 # dataset in the data, legend label, colour, marker, line style, filled marker, intensity (alpha).
 # RNASim takes VecME's vermilion, the JC series teal, a hue no method uses
 # (apart from vermilion for colour-blind readers and on tinted screens).
@@ -78,11 +78,11 @@ SCALING_SERIES: Final = [
     ("JC random tree", "JC random tree", "#1B9E77", "^", "-.", True, 0.55),
 ]
 
-# Fig. 3: a, b and c in one row of panels 74 mm high whose main axes share their bottom and top, as
-# fractions of the panel, so that they line up side by side; d below them at full width
+# Fig. 3: a and b in one row of panels 74 mm high whose main axes share their bottom and top, as
+# fractions of the panel, so that they line up side by side; c below them at full width
 FIG3_HEIGHT: Final = 74 / 25.4
-FIG3_AXES_Y: Final = (0.28, 0.88)  # bottom and top of the main axes of Figs 3a-c
-# Figs 3c,d: the SARS-CoV-2 variant groups of the Viridian records (key in the data, name, colour);
+FIG3_AXES_Y: Final = (0.28, 0.88)  # bottom and top of the main axes of Figs 3a,b
+# Fig. 3c: the SARS-CoV-2 variant groups of the Viridian records (key in the data, name, colour);
 # a variant outside these groups is drawn in the first group's grey
 VARIANT_GROUPS: Final = (
     ("other", "Other", "#9A9A9A"),
