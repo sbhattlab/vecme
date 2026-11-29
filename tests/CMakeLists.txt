@@ -1,5 +1,16 @@
 # Package tests, run by ctest. GPU tests carry the label `gpu` (ctest -LE gpu runs the others).
-find_package(GTest CONFIG REQUIRED)
+# GoogleTest is downloaded and built with the project's compiler.
+# A prebuilt one, such as conda-forge's, can need a newer C++ runtime than the compiler has (with GCC older than 14, the
+# tests fail to link).
+include(FetchContent)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/releases/download/v1.18.0/googletest-1.18.0.tar.gz
+  URL_HASH SHA256=6e3191c1455468b3fc35a417fb565c1c5071aee1b7e7f85e30cf48a98d37d8b5)
+# No GoogleMock, and nothing of GoogleTest installed with vecme (cmake --install)
+set(BUILD_GMOCK OFF)
+set(INSTALL_GTEST OFF)
+FetchContent_MakeAvailable(googletest)
 include(GoogleTest)
 # GPU tests also hold the resource lock `gpu`, so ctest -j runs them one at a time (they share one card).
 set(GPU_TEST_PROPERTIES LABELS gpu RESOURCE_LOCK gpu)

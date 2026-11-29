@@ -13,10 +13,10 @@ Besides the build prerequisites ([README](../README.md#prerequisites)):
 [pixi](https://pixi.sh) manages two environments (`pixi.toml`); the C and C++ compilers and the CUDA toolkit come from
 the system.
 
-| Environment | What for                                                                                                 | Tasks                                                                                     |
-| ----------- | -------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
-| `default`   | building and testing vecme: CMake, cxxopts, GoogleTest, Google Benchmark, Python, pytest, pre-commit, ty | `build`, `test`, `test-asan`, `test-python`, `make_test_fasta`                            |
-| `paper`     | the paper's scripts and plots: NumPy, pandas, Matplotlib, FastME, FastTree, VeryFastTree                 | `check-paper`, one task per script and per figure ([paper/README.md](../paper/README.md)) |
+| Environment | What for                                                                                     | Tasks                                                                                     |
+| ----------- | -------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
+| `default`   | building and testing vecme: CMake, cxxopts, Google Benchmark, Python, pytest, pre-commit, ty | `build`, `test`, `test-asan`, `test-python`, `make_test_fasta`                            |
+| `paper`     | the paper's scripts and plots: NumPy, pandas, Matplotlib, FastME, FastTree, VeryFastTree     | `check-paper`, one task per script and per figure ([paper/README.md](../paper/README.md)) |
 
 | Task                            | Runs                                                                                                                                  |
 | ------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------- |
@@ -67,6 +67,8 @@ all three.
   `cli` (CPU) and, in CUDA builds, `cli_gpu` (the `gpu` marker); `pixi run test-python` runs them directly.
 - **Inputs:** the tests simulate their alignments; `pixi run make_test_fasta` (`tests/make_test_fasta.cpp`) writes one
   with its true tree ([examples/README.md](../examples/README.md#how-they-were-made)).
+- **GoogleTest:** CMake downloads it (v1.18.0) when it configures the tests and builds it with the same compiler as
+  vecme. Without internet, unpack it somewhere and pass `-DFETCHCONTENT_SOURCE_DIR_GOOGLETEST=<folder>`.
 
 ## Formatting and checks
 

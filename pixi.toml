@@ -11,7 +11,6 @@ version = "0.1.0"
 [dependencies]
 cmake = ">=4.5.1,<5"
 cxxopts = "3.2.*"
-gtest = "1.18.*"
 benchmark = ">=1.10.0,<2"
 pre-commit = ">=4.7.0,<5"
 pytest = ">=9.2.0,<10"
