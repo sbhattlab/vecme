@@ -14,7 +14,8 @@ env:
 
 jobs:
   build_and_test:
-    name: C++ project (CPU)
+    name: C++ project (CPU, current GCC)
+    # The runner's GCC (ubuntu-latest's)
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
