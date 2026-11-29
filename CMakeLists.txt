@@ -19,12 +19,28 @@ else()
   set(VECME_CUDA_FOUND OFF)
 endif()
 option(VECME_CUDA "Build the GPU code (needs the CUDA toolkit)" ${VECME_CUDA_FOUND})
+# The build folder keeps the result of the search, so a CUDA compiler put on PATH later (e.g. by module load cuda) needs
+# a new build folder.
+if(NOT VECME_CUDA_FOUND)
+  message(STATUS "No CUDA compiler found: building vecme without the GPU code. To add it, put nvcc on PATH and "
+                 "configure a new build folder.")
+endif()
 # The prebuilt binary (the release preset): the CUDA runtime, libstdc++, libgcc and libgomp linked into vecme, so that
 # it needs only glibc and, for the GPU, an NVIDIA driver.
 option(VECME_STATIC_RUNTIME "Link the CUDA and C++ runtimes into vecme" OFF)
 if(VECME_CUDA)
   if(NOT DEFINED CMAKE_CUDA_ARCHITECTURES)
     set(CMAKE_CUDA_ARCHITECTURES native)
+  endif()
+  # native needs a GPU on the build machine.
+  # Without one (e.g. on a cluster's login node), nvcc compiles for its default architecture and warns for each file.
+  if(CMAKE_CUDA_ARCHITECTURES STREQUAL "native")
+    execute_process(COMMAND nvidia-smi -L RESULT_VARIABLE VECME_NVIDIA_SMI OUTPUT_QUIET ERROR_QUIET)
+    if(NOT VECME_NVIDIA_SMI EQUAL 0)
+      message(WARNING "No GPU found for CMAKE_CUDA_ARCHITECTURES=native: nvcc compiles for its default architecture. "
+                      "Set the target GPU's, e.g. -DCMAKE_CUDA_ARCHITECTURES=100 for a B200, or configure on a machine "
+                      "with that GPU.")
+    endif()
   endif()
   enable_language(CUDA)
   set(CMAKE_CUDA_STANDARD 17)
