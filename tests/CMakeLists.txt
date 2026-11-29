@@ -12,6 +12,10 @@ add_executable(test_maple test_maple.cpp)
 target_link_libraries(test_maple PRIVATE vecme_io GTest::gtest_main)
 gtest_discover_tests(test_maple)
 
+add_executable(test_text_file test_text_file.cpp)
+target_link_libraries(test_text_file PRIVATE vecme_io GTest::gtest_main)
+gtest_discover_tests(test_text_file)
+
 add_executable(test_processing test_processing.cpp)
 target_link_libraries(test_processing PRIVATE vecme_io vecme_processing vecme_simulations GTest::gtest_main)
 gtest_discover_tests(test_processing)

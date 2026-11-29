@@ -12,8 +12,8 @@
 
 namespace vecme {
 
-// read_maple for a path ending in .maple (any case), read_fasta otherwise.
-Alignment read_alignment(const std::string &path);
+// read_maple for a path ending in .maple (any case), read_fasta otherwise; threads as theirs.
+Alignment read_alignment(const std::string &path, int threads = 0);
 
 } // namespace vecme
 

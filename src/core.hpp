@@ -7,6 +7,7 @@
 #ifndef VECME_CORE_HPP
 #define VECME_CORE_HPP
 
+#include <array>
 #include <cstdint>
 #include <string>
 #include <vector>
@@ -22,6 +23,19 @@ constexpr int32_t VALID_PLANE = N_BASES;
 constexpr int32_t N_PLANES = N_BASES + 1;
 // Bits per word of a bitplane.
 constexpr int32_t WORD_BITS = 64;
+
+// The plane of each byte: A 0, C 1, G 2, T and U 3 (either case), -1 for anything else (a missing site).
+// One table read per site, faster than toupper and a chain of comparisons.
+inline constexpr std::array<int8_t, 256> PLANE_OF = [] {
+    std::array<int8_t, 256> t{};
+    for (int c = 0; c < 256; ++c)
+        t[c] = -1;
+    t['A'] = t['a'] = 0;
+    t['C'] = t['c'] = 1;
+    t['G'] = t['g'] = 2;
+    t['T'] = t['t'] = t['U'] = t['u'] = 3;
+    return t;
+}();
 
 // N aligned sequences packed as bitplanes: packed[(i * N_PLANES + plane) * n_words + w], bit k of word w is site
 // w * WORD_BITS + k.
