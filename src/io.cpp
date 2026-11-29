@@ -18,7 +18,7 @@ Alignment read_alignment(const std::string &path, int threads) {
     std::string ext = path.size() >= MAPLE_EXTENSION.size() ? path.substr(path.size() - MAPLE_EXTENSION.size()) : "";
     for (char &c : ext)
         c = (char)tolower((unsigned char)c);
-    return ext == MAPLE_EXTENSION ? read_maple(path) : read_fasta(path, threads);
+    return ext == MAPLE_EXTENSION ? read_maple(path, threads) : read_fasta(path, threads);
 }
 
 } // namespace vecme

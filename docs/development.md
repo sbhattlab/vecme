@@ -6,7 +6,8 @@ Besides the build prerequisites ([README](../README.md#prerequisites)):
 
 - an NVIDIA GPU with the CUDA toolkit, to build and test the GPU code (CI has no GPU). One GPU is enough: the multi-GPU
   tests run several devices on it.
-- several CPU cores: the tests run 8 at a time, and the CPU code and the GTR+GC fit are multithreaded (OpenMP).
+- several CPU cores: the tests run 8 at a time, and the CPU code, the GTR+GC fit and the alignment readers are
+  multithreaded (OpenMP).
 
 ## Environments and tasks
 
