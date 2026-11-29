@@ -14,7 +14,12 @@
 
 namespace {
 
-std::string temp_path(const std::string &name) { return testing::TempDir() + "vecme_" + name; }
+// Returns a path in GoogleTest's temporary folder for the running test's file `name`.
+// The path holds the test's suite and name, so tests run at the same time (ctest -j) never share a file.
+std::string temp_path(const std::string &name) {
+    const testing::TestInfo *test = testing::UnitTest::GetInstance()->current_test_info();
+    return testing::TempDir() + "vecme_" + test->test_suite_name() + "_" + test->name() + "_" + name;
+}
 
 void write_file(const std::string &path, const std::string &text) { std::ofstream(path) << text; }
 
