@@ -28,7 +28,7 @@ Outputs: data/tables/tableS<N>_<name>.md, numbered as in the supplement:
          S12 viridian_variants, S13 viridian_thresholds, S14 silva_support, S15 silva_gtdb;
          data/tables/<data>.tsv, the figures' data: scaling, maple, calibration,
          silva_support, silva_gtdb, scaling_methods, fastme_cases, silva_clades, silva_clade_paths,
-         silva_organelles, viridian_variants, viridian_substitutions, viridian_resolution,
+         silva_organelles, viridian_substitutions, viridian_resolution,
          viridian_time, pandemic_branches
 
     pixi run -e paper python -m paper.make_tables
@@ -1298,7 +1298,7 @@ def table_gtr_fit(results: Path) -> Outputs:
 
 
 def table_viridian(results: Path) -> Outputs:
-    """Builds Tables S11-S13 (viridian_*) and the data of Figs 3c,d, S5:
+    """Builds Tables S11-S13 (viridian_*) and the data of Figs 3c, S5:
     results -> their .md and .tsv."""
     s = read_json(results / "viridian" / "summary.json")
     # read as text: the record goes on unchanged as the figures' data
@@ -1323,21 +1323,6 @@ def table_viridian(results: Path) -> Outputs:
     )
     decimals = dict.fromkeys(table.columns[1:], 0) | {"Transfer (%)": 2}
     out["tableS12_viridian_variants.md"] = rounded(table, decimals)
-    out["viridian_variants.tsv"] = [
-        {
-            k: v[k]
-            for k in (
-                "name",
-                "lineage",
-                "genomes",
-                "ours_misplaced",
-                "maple_misplaced",
-                "ours_to_maple",
-            )
-        }
-        | {k: v[k] for k in ("ours_sub", "maple_sub", "ours_exact", "ours_tbe", "ours_repeat")}
-        for v in sorted(s["variants"], key=lambda v: -v["genomes"])
-    ]
 
     ours = {(r["from"], r["to"]): r for r in s["ours"]["by_substitutions"]}
     maple = {(r["from"], r["to"]): r for r in s["maple"]["by_substitutions"]}
