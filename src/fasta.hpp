@@ -12,9 +12,10 @@
 
 namespace vecme {
 
-// Reads an aligned DNA FASTA file.
+// Reads an aligned DNA FASTA file: (path, threads) -> the alignment.
 // All sequences must have the same length.
-Alignment read_fasta(const std::string &path);
+// threads read the records in parallel (0: OpenMP's default); the alignment does not depend on their number.
+Alignment read_fasta(const std::string &path, int threads = 0);
 
 } // namespace vecme
 

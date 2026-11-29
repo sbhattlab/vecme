@@ -226,7 +226,8 @@ int main(int argc, char **argv) {
 
         // Time: start of reading the alignment
         const double t_read = omp_get_wtime();
-        vecme::Alignment aln = vecme::read_alignment(run.input_path);
+        // Data: read in parallel with the run's CPU threads, as the GTR fit below
+        vecme::Alignment aln = vecme::read_alignment(run.input_path, opt.threads);
         // Time: end of reading the alignment
         run.time_read = omp_get_wtime() - t_read;
         run.n_taxa = aln.n_taxa;

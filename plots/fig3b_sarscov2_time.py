@@ -28,12 +28,13 @@ LABEL_ROTATION = 45  # degrees
 
 
 def duration(seconds: float) -> str:
-    """Writes a time as the bar's label: seconds -> '27 min', '3.4 h' or '10 days'."""
+    """Writes a time as the bar's label: seconds -> '27 min', '3.4 h', '1.7 days' or '10 days'."""
     if seconds < HOUR:
         return f"{seconds / MINUTE:.0f} min"
     if seconds < DAY:
         return f"{seconds / HOUR:.1f} h"
-    return f"{seconds / DAY:.0f} days"
+    days = seconds / DAY
+    return f"{days:.1f} days" if days < 10 else f"{days:.0f} days"  # two significant figures
 
 
 def run_label(row: dict[str, str]) -> str:

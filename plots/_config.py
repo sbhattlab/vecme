@@ -81,7 +81,7 @@ SCALING_SERIES: Final = [
 # Fig. 3: a and b in one row of panels 74 mm high whose main axes share their bottom and top, as
 # fractions of the panel, so that they line up side by side; c below them at full width
 FIG3_HEIGHT: Final = 74 / 25.4
-FIG3_AXES_Y: Final = (0.28, 0.88)  # bottom and top of the main axes of Figs 3a,b
+FIG3_AXES_Y: Final = (0.34, 0.88)  # bottom (room for 3b's names) and top of the axes of Figs 3a,b
 # Fig. 3c: the SARS-CoV-2 variant groups of the Viridian records (key in the data, name, colour);
 # a variant outside these groups is drawn in the first group's grey
 VARIANT_GROUPS: Final = (
