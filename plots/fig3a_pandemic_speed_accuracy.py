@@ -27,9 +27,9 @@ from plots.utils import (
     save,
 )
 
-FIGSIZE = (70 / 25.4, FIG3_HEIGHT)  # in the row of Figs 3a-c (70 + 50 + 60 mm) across the page
-LEFT, RIGHT = 0.166, 0.71  # 11.6 mm for the y label; 20.3 mm on the right for the branch lengths
-BRANCH_X = 1.04  # the branch lengths and their header, in axes widths: 1.5 mm right of the axes
+FIGSIZE = (105 / 25.4, FIG3_HEIGHT)  # in the row of Figs 3a,b (105 + 75 mm) across the page
+LEFT, RIGHT = 0.110, 0.807  # 11.6 mm for the y label; 20.3 mm on the right for the branch lengths
+BRANCH_X = 1.02  # the branch lengths and their header, in axes widths: 1.5 mm right of the axes
 BRANCH_FONTSIZE = 8  # header and branch lengths, quieter than the axis labels
 HEADROOM = (
     1.5  # y axis up to this multiple of the largest error: room for the legend above the data
