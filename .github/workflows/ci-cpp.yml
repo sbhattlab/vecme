@@ -24,3 +24,21 @@ jobs:
       - run: pixi run cmake --build --preset ci -j 4
       # The C++ tests; cli (the pytest tests) runs in ci-python.yml
       - run: pixi run ctest --preset ci -E '^cli$' -j 4
+
+  old_gcc:
+    name: C++ project (CPU, GCC 12)
+    # The developer's path, pixi run test, with a system GCC older than conda-forge's: GCC 12 and its own C++ runtime,
+    # as on many clusters
+    runs-on: ubuntu-latest
+    container: ubuntu:22.04
+    steps:
+      - name: Install git, make and GCC 12
+        run: apt-get update -qq && apt-get install -y -qq --no-install-recommends ca-certificates git make g++-12
+        env:
+          DEBIAN_FRONTEND: noninteractive
+      - uses: actions/checkout@v6
+      - uses: prefix-dev/setup-pixi@v0.9.6
+      - run: pixi run test
+        env:
+          CC: gcc-12
+          CXX: g++-12
