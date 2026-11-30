@@ -1,4 +1,4 @@
-# data
+# Data
 
 What the paper's scripts ([paper/README.md](../paper/README.md)) download and write, run from the repository root.
 Git-ignored except the READMEs; the scripts make the folders as they go.

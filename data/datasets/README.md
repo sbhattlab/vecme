@@ -1,4 +1,4 @@
-# datasets
+# Datasets
 
 The inputs of the paper's scripts: downloads (`download_data`) and simulated sets (`simulate_data`).
 

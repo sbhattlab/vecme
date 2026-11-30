@@ -1,4 +1,4 @@
-# results
+# Results
 
 The run records and trees of the paper's scripts, read by `paper/make_tables.py`.
 
