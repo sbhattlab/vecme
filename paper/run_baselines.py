@@ -36,10 +36,8 @@ import json
 import os
 import re
 import subprocess
-import time
 
 from argparse import Namespace
-from contextlib import nullcontext
 from pathlib import Path
 
 from paper._config import DEFAULT_DATASETS_DIR, EVAL_CMAPLE_RF, FASTME, FASTTREE, VERYFASTTREE
@@ -50,6 +48,7 @@ from paper.utils import (
     run_folder,
     run_vecme,
     split_counts,
+    timed,
     with_edge_lengths,
     write_record,
 )
@@ -101,26 +100,6 @@ MAPLE_RUN = "rep0"  # one alignment per set
 
 
 # ---- Runs ----------------------------------------------------------------------------------------
-
-
-def timed(cmd: list[str], env: dict | None = None, stdout: Path | None = None) -> dict:
-    """Runs a program and measures it:
-    command -> {time, cpu_time_sec, peak_ram_mb} (wall s, CPU s, MiB)."""
-    t0 = time.perf_counter()
-    with open(stdout, "w", encoding="utf-8") if stdout else nullcontext(subprocess.DEVNULL) as sink:
-        # wait4 reaps the process to read its resource use, so no with block
-        proc = subprocess.Popen(  # pylint: disable=consider-using-with
-            cmd, env=env, stdout=sink, stderr=subprocess.DEVNULL
-        )
-        _, status, usage = os.wait4(proc.pid, 0)
-    wall = time.perf_counter() - t0
-    if status != 0:
-        raise RuntimeError(f"failed with status {status}: {' '.join(cmd)}")
-    return {
-        "time": wall,
-        "cpu_time_sec": usage.ru_utime + usage.ru_stime,
-        "peak_ram_mb": usage.ru_maxrss / 1024.0,
-    }
 
 
 def version(program: str) -> str:

@@ -5,8 +5,10 @@ import os
 import re
 import shutil
 import subprocess
+import time
 
 from argparse import ArgumentParser, Namespace, RawDescriptionHelpFormatter
+from contextlib import nullcontext
 from pathlib import Path
 
 import numpy as np
@@ -155,7 +157,7 @@ def vecme_record(
             "cpu_threads": workers[0] if workers else host.get("cpu_threads"),
         },
         "start_tree": d["settings"]["start_tree"],
-        "time_s": {"wall": None, "total": report["time"], **d["time"]},
+        "time_s": {"wall": host.get("wall_s"), "total": report["time"], **d["time"]},
         "memory_mib": {
             "host_peak": d["memory"]["host_ram_mib"],
             "gpu_peak": d["memory"].get("gpu_memory_peak_mib") if gpus else None,
@@ -226,13 +228,36 @@ def cpu_model() -> str | None:
     return None
 
 
+def timed(
+    cmd: list[str], env: dict | None = None, stdout: Path | None = None, stderr=subprocess.DEVNULL
+) -> dict:
+    """Runs a program and measures it from outside, as every program of the paper is timed:
+    command -> {time, cpu_time_sec, peak_ram_mb} (wall s from start to exit, CPU s, MiB)."""
+    t0 = time.perf_counter()
+    with open(stdout, "w", encoding="utf-8") if stdout else nullcontext(subprocess.DEVNULL) as sink:
+        # wait4 reaps the process to read its resource use, so no with block
+        proc = subprocess.Popen(  # pylint: disable=consider-using-with
+            cmd, env=env, stdout=sink, stderr=stderr
+        )
+        _, status, usage = os.wait4(proc.pid, 0)
+    wall = time.perf_counter() - t0
+    if status != 0:
+        raise RuntimeError(f"failed with status {status}: {' '.join(cmd)}")
+    return {
+        "time": wall,
+        "cpu_time_sec": usage.ru_utime + usage.ru_stime,
+        "peak_ram_mb": usage.ru_maxrss / 1024.0,
+    }
+
+
 def run_vecme(vecme: str, args: list[str], prefix: Path, overwrite: bool) -> dict:
     """Runs vecme unless its report exists: (args, prefix) -> the report <prefix>.json.
 
     args are vecme's options without -p;
     the run writes <prefix>.nwk, <prefix>.json and <prefix>.log,
     and for a search (-s) this function writes <prefix>.host.json: the CPU threads the run had
-    (OMP_NUM_THREADS, else the cores it may use), which the tables state for GPU runs, and the CPU.
+    (OMP_NUM_THREADS, else the cores it may use), which the tables state for GPU runs, the CPU, and
+    the run timed from outside (timed: wall time from start to exit, CPU time, peak memory).
     A failed run leaves no report (only its log): it runs again.
     The report decides: vecme gets --overwrite,
     so the other outputs of a run without a report do not stop it.
@@ -240,12 +265,15 @@ def run_vecme(vecme: str, args: list[str], prefix: Path, overwrite: bool) -> dic
     report = Path(f"{prefix}.json")
     if overwrite or not report.exists():
         report.parent.mkdir(parents=True, exist_ok=True)
-        subprocess.run([vecme, *args, "-p", str(prefix), "-q", "--overwrite"], check=True)
+        measured = timed([vecme, *args, "-p", str(prefix), "-q", "--overwrite"], stderr=None)
         if "-s" in args:
             threads = os.environ.get("OMP_NUM_THREADS")
             host = {
                 "cpu_threads": int(threads) if threads else len(os.sched_getaffinity(0)),
                 "cpu": cpu_model(),
+                "wall_s": measured["time"],
+                "cpu_time_s": measured["cpu_time_sec"],
+                "peak_ram_mib": measured["peak_ram_mb"],
             }
             write_json(Path(f"{prefix}.host.json"), host)
     return read_json(report)
