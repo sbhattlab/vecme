@@ -82,6 +82,10 @@ METHODS = {
 }
 REFERENCE_CAP = 64  # the cap on representatives the others are compared with (Table S1)
 
+# The summaries of run_calibration.py in calibration/ (Table S6, Fig. S4)
+RNASIM_SUMMARY = "rnasim/vecme/rnasim_bootstrap_calibration_summary.json"  # 10^5 and 10^6
+PANDEMIC_SUMMARY = "cmaple_0.0001/vecme/100000/maple_bootstrap_calibration_summary.json"
+RANDOM_TREE_SUMMARY = "yule10k/vecme/1000000/calibration_1000000.json"
 # Fig. S4: the calibration sets drawn (name, sequences, summary in calibration/, keys to the entry,
 # per-branch table of the bootstrap in calibration/); the summaries' reliability bins (S4b) and the
 # per-branch tables (the ROC of S4a) come from the same runs of run_calibration.py
@@ -89,23 +93,23 @@ CALIBRATION_SETS = (
     (
         "RNASim",
         1_000_000,
-        "rnasim_bootstrap_calibration_summary.json",
+        RNASIM_SUMMARY,
         ("N1M_boot",),
-        "rnasim/1000000/rnasim_1000000_boot_branches.tsv",
+        "rnasim/vecme/1000000/rnasim_1000000_boot_branches.tsv",
     ),
     (
         "SARS-CoV-2-like simulation",
         100_000,
-        "maple_bootstrap_calibration_summary.json",
+        PANDEMIC_SUMMARY,
         (),
-        "cmaple_0.0001/100000/maple_00001_100000_boot_branches.tsv",
+        "cmaple_0.0001/vecme/100000/maple_00001_100000_boot_branches.tsv",
     ),
     (
         "Random tree",
         1_000_000,
-        "calibration_1000000.json",
+        RANDOM_TREE_SUMMARY,
         (),
-        "yule10k/1000000/yule10k_1000000_boot_branches.tsv",
+        "yule10k/vecme/1000000/yule10k_1000000_boot_branches.tsv",
     ),
 )
 # Fig. 3b: the time to a tree of the Viridian genomes. Ours: the tree step of run_viridian.py, and
@@ -124,7 +128,7 @@ SECONDS_PER_DAY = 86_400
 # 3 substitutions per branch; run_calibration.py), as its per-branch tables of the bootstrap and the
 # repeat searches give them
 PANDEMIC_BRANCHES = (
-    "calibration/cmaple_0.0001/100000/maple_00001_100000_{}_branches.tsv"  # boot, seed
+    "calibration/cmaple_0.0001/vecme/100000/maple_00001_100000_{}_branches.tsv"  # boot, seed
 )
 PANDEMIC_SITES = 30_000  # branch length x sites = substitutions on the branch
 # substitutions on the branch, [from, to): the bins of Fig. S5,
@@ -595,9 +599,9 @@ def table_maple(results: Path) -> Outputs:
 def table_bootstrap(results: Path) -> Outputs:
     """Builds Table S6 (bootstrap): results -> {tableS6_bootstrap.md}."""
     folder = results / "calibration"
-    data = read_json(folder / "rnasim_bootstrap_calibration_summary.json")
-    y = read_json(folder / "calibration_1000000.json")
-    pandemic = read_json(folder / "maple_bootstrap_calibration_summary.json")
+    data = read_json(folder / RNASIM_SUMMARY)
+    y = read_json(folder / RANDOM_TREE_SUMMARY)
+    pandemic = read_json(folder / PANDEMIC_SUMMARY)
     rows: list[dict] = []
     sizes = [(100000, "N100k"), (1000000, "N1M")]
     for n, prefix in sizes:
@@ -619,7 +623,7 @@ def table_bootstrap(results: Path) -> Outputs:
                         m["mean_true_transfer_pct"] if kind == "boot" else ""
                     ),
                     "mean_exact_truth_pct": m["mean_correct_pct"] if kind == "boot" else "",
-                    "source_path": "calibration/rnasim_bootstrap_calibration_summary.json",
+                    "source_path": f"calibration/{RNASIM_SUMMARY}",
                     "source_key": f"{prefix}_{kind}",
                     "replicate_count_source": "paper/run_calibration.py",
                     "interpretation": "transfer agreement is not probability of an entire split being correct",
@@ -639,7 +643,7 @@ def table_bootstrap(results: Path) -> Outputs:
                 "mean_exact_support_pct": m["mean_exact_pct"],
                 "mean_truth_transfer_pct": y["mean_true_transfer_pct"] if is_boot else "",
                 "mean_exact_truth_pct": 100.0 - y["wrong_pct"] if is_boot else "",
-                "source_path": "calibration/calibration_1000000.json",
+                "source_path": f"calibration/{RANDOM_TREE_SUMMARY}",
                 "source_key": "top level" if is_boot else "repeat",
                 "replicate_count_source": "paper/run_calibration.py",
                 "interpretation": "independent lineages: no sequences added by expansion",
@@ -675,7 +679,7 @@ def table_bootstrap(results: Path) -> Outputs:
                     ),
                     "mean_truth_transfer_pct": entry["true_tbe_pct"] if is_boot else "",
                     "mean_exact_truth_pct": entry["true_exact_pct"] if is_boot else "",
-                    "source_path": "calibration/maple_bootstrap_calibration_summary.json",
+                    "source_path": f"calibration/{PANDEMIC_SUMMARY}",
                     "source_key": f"{key_name}.{kind}",
                     "replicate_count_source": "paper/run_calibration.py",
                     "interpretation": "distinguishes mutated splits from zero-mutation pandemic polytomies",
