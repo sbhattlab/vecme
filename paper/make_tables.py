@@ -1220,7 +1220,7 @@ def table_fastme(results: Path) -> Outputs:
     """Builds Table S3 (fastme): results -> {tableS3_fastme.md}.
 
     Per start tree, dataset and size: mean times, the replicates in which our tree is at least as
-    short, and the mean relative length difference and SPR gain, both in units of 10^-6.
+    short, and the relative length difference and SPR gain (mean and SD, in units of 10^-6).
     Our times also on one B200 GPU, from imported records of the same cases (fastme_b200/).
     """
     rows = pd.read_json(results / "fastme" / "cases.jsonl", lines=True, precise_float=True).to_dict(
@@ -1303,11 +1303,14 @@ def table_fastme(results: Path) -> Outputs:
             ours_b200: ("time_b200", every("mean")),
             "VecME ≤ FastME": ("shorter", lambda s: f"{int(s.sum())}/{len(s)}"),
             "Length diff. (×10⁻⁶)": ("length", every("mean")),
+            "Length diff. SD": ("length", every("std")),
             "SPR gain (×10⁻⁶)": ("spr", every("mean")),
+            "SPR gain SD": ("spr", every("std")),
         }
     )
     decimals = {"FastME time (s)": 1, ours: 2, ours_b200: 2}
-    decimals |= {"Length diff. (×10⁻⁶)": 2, "SPR gain (×10⁻⁶)": 2}
+    spread = ["Length diff. (×10⁻⁶)", "Length diff. SD", "SPR gain (×10⁻⁶)", "SPR gain SD"]
+    decimals |= dict.fromkeys(spread, 2)
     return {"tableS3_fastme.md": rounded(table, decimals)}
 
 
