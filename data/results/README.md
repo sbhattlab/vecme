@@ -49,17 +49,22 @@ Where the experiment needs them: `vs_true_backbone` (the same on the splits of t
 sets expand), `bme_length_rescored` (`value`, `cap`: by `bme_scores`), `true_bme_length_rescored`, `vs_reference`
 (`run`, `missed_pct`: against another run's tree).
 
+Times: every program is timed as one process from outside, from its start to its exit (`time_s.wall`, by the script that
+runs it), reading the input and writing the tree included, and nothing else (no scoring, no memory sampling).
+`make_tables` gives each run that time; a run without it (earlier runs) the program's own clock (`total`), else its
+stages, and says which (`timing_scope`).
+
 ## Experiments
 
 Hardware named "the workstation": an AMD Ryzen Threadripper PRO 5995WX (64 cores) with an NVIDIA RTX A6000. "Before
 0.1.0": an earlier implementation of VecME's search, not the released program, which reads the alignment from a binary
-file packed beforehand; its records keep the run's own fields under `details.recorded`. vecme versions are given with
-the commit of the build; `-dirty` marks a build with local changes.
+file packed beforehand; its records keep the run's own fields under `details.recorded`, and the run driver's start and
+done stamps (1 s resolution) under `details.driver_stamps_s`, which are no whole-process time: they also hold a
+GPU-memory sampler and the scoring against the true tree. vecme versions are given with the commit of the build;
+`-dirty` marks a build with local changes.
 
 - `scaling`:
   - `vecme`: before 0.1.0, one NVIDIA B200 and 12 CPU threads per run, 25 to 27 November 2026; 5 runs per size.
-    `time_s.wall` is the time between the run's start and done stamps (1 s resolution), which also hold a GPU-memory
-    sampler and the scoring against the true tree; the tables time VecME by its stages.
   - `dipper`: DIPPER 0.1.5 on one NVIDIA B200 with 12 CPU threads, 26 November 2026; 5 runs per size up to 100,000
     sequences, one at 10^6 and 10^7. The RNASim run at 10^6 finished at the third attempt (the first two stopped with
     "Cluster ... is larger than backbone size"); DIPPER's trees differ from run to run from 50,000 sequences up.
