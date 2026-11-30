@@ -254,20 +254,6 @@ def short_gpu(name: str) -> str:
     return GPU_MODELS.get(name, name.removeprefix("NVIDIA "))
 
 
-def threads_of(report: Path, details: dict) -> int | str:
-    """Reads the CPU threads of one of our runs:
-    (report, its details) -> the count ('' if not recorded).
-
-    CPU runs: their workers ("CPU: 16 threads" in the report);
-    GPU runs: the host threads that run_vecme recorded in <prefix>.host.json.
-    """
-    workers = [d for d in details["devices"] if d.startswith("CPU: ")]
-    if workers:
-        return int(workers[0].split()[1])
-    host = report.with_name(f"{report.stem}.host.json")
-    return json.loads(host.read_text())["cpu_threads"] if host.exists() else ""
-
-
 def run_time(record: dict) -> float:
     """Reads the time a table gives for a run: record -> seconds.
 

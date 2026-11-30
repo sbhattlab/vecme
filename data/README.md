@@ -33,10 +33,11 @@ data/
 
 `results/<experiment>/<dataset>/<program>/<n>/`: one record per run, `<run>.json`, and the run's tree, `<run>.nwk`.
 `<n>` is the number of sequences; the real datasets (`silva144`, `viridian`) have no `<n>` level. `<run>` is `rep<r>` (a
-dataset replicate) or `rep<r>_seed<s>` (and a seed), plus `_cap<P>` or `_rounds<k>` where the experiment varies them.
-Files that sum up several runs (summaries, per-branch tables) sit next to the runs they cover. The programs' own outputs
-(vecme's reports and logs, comparisons with the true tree, scores) are in `work/`, under the same paths; a script skips
-a run whose record exists.
+dataset replicate) or `rep<r>_seed<s>` (and a seed), plus `_cap<P>`, `_rounds<k>` or `_boot<rrr>` (a bootstrap
+replicate) where the experiment varies them; on the real datasets, `seed<s>` and `seed<s>_boot<rrr>`, and a few runs
+named for what they are (`leaveout_<name>`, `gtdb_seed1`, `b200_gpus8`). Files that sum up several runs (summaries,
+per-branch tables) sit next to the runs they cover. The programs' own outputs (vecme's reports and logs, comparisons
+with the true tree, scores) are in `work/`, under the same paths; a script skips a run whose record exists.
 
 | Experiment        | Datasets                                          | Programs                                                                              | Written by                        | Read by `make_tables`                                            |
 | ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |

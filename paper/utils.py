@@ -133,6 +133,8 @@ def vecme_record(
     moved = ("command_line", "details", "version", "time", "bme_length")  # paths, or in the record
     kept = {k: v for k, v in report.items() if k not in moved} | d
     kept["input"] = {k: v for k, v in d["input"].items() if k != "path"}
+    if isinstance(kept.get("bootstrap"), dict):  # the replicate trees' file
+        kept["bootstrap"] = {k: v for k, v in kept["bootstrap"].items() if k != "trees"}
     return {
         "experiment": experiment,
         "dataset": dataset,
