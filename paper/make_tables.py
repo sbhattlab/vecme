@@ -1059,39 +1059,31 @@ def table_silva_gtdb(results: Path) -> Outputs:
 def table_seqlen(results: Path) -> Outputs:
     """Builds Table S9 (seqlen): results -> {tableS9_seqlen.md}.
 
-    RF columns from our runs (10,000 sites: the scaling runs on JC10k);
-    length from the exact rescoring.
+    Per number of sites, at 10,000 sequences: the RF error, and the relative length difference to
+    the true tree from the exact rescoring (in units of 10^-6), both from the same seqlen runs.
     """
     sites = {"jc10k": 10_000, "jc100k": 100_000, "jc1000k": 1_000_000}
-    seqlen, scaling = our_runs(results, "seqlen"), our_runs(results, "scaling")
-    jc10k = scaling[scaling["set"] == "jc10k"]
-    # RF at 10,000 sites: the scaling runs; lengths: the runs whose trees were rescored
-    runs = pd.concat([seqlen[seqlen["set"] != "jc10k"], jc10k])
-    exact = pd.concat([seqlen, jc10k]).dropna(subset=["scored_length", "true_scored_length"])
-    exact = exact.assign(
-        ours_minus_true_ppm=1e6
-        * (exact["scored_length"] - exact["true_scored_length"])
-        / exact["true_scored_length"]
+    seqlen = our_runs(results, "seqlen")
+    runs = seqlen[seqlen["n"] == 10000]
+    runs = runs.assign(
+        length=1e6
+        * (runs["scored_length"] - runs["true_scored_length"])
+        / runs["true_scored_length"]
     )
     rows = []
     for tag, label in sites.items():
-        small = runs.loc[(runs["set"] == tag) & (runs["n"] == 10000), "rf_pct"]
-        big = seqlen.loc[(seqlen["set"] == tag) & (seqlen["n"] == 100000), "rf_pct"]
-        ppm = exact.loc[(exact["set"] == tag) & (exact["n"] == 10000), "ours_minus_true_ppm"]
-        if small.empty or ppm.empty:
-            raise MissingResults(f"seqlen: {tag} at 10,000 sequences")
+        mine = runs[runs["set"] == tag]
+        if mine.empty or mine["length"].isna().any():
+            raise MissingResults(f"seqlen: {tag} at 10,000 sequences, with exact lengths")
         rows.append(
             {
                 "Sites": label,
-                "Normalised RF distance (%), 10,000 sequences": every("mean")(small),
-                "Length minus true (ppm)": every("mean")(ppm),
-                "Shorter than truth": f"{(ppm < 0).sum()}/{len(ppm)}",
-                "Normalised RF distance (%), 100,000 sequences": every("mean")(big),
-                "Runs, 100,000 sequences": len(big),
+                "Normalised RF distance (%)": every("mean")(mine["rf_pct"]),
+                "Length diff. (×10⁻⁶)": every("mean")(mine["length"]),
+                "Shorter than truth": f"{(mine['length'] < 0).sum()}/{len(mine)}",
             }
         )
-    decimals = {"Normalised RF distance (%), 10,000 sequences": 2, "Length minus true (ppm)": 0}
-    decimals["Normalised RF distance (%), 100,000 sequences"] = 2
+    decimals = {"Normalised RF distance (%)": 2, "Length diff. (×10⁻⁶)": 0}
     return {"tableS9_seqlen.md": rounded(pd.DataFrame(rows), decimals)}
 
 
