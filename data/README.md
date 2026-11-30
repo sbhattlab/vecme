@@ -6,7 +6,8 @@ Everything here is git-ignored except this file; the scripts make the folders as
 ```text
 data/
 ├── datasets/<name>/        inputs: downloads (download_data) and simulated sets (simulate_data)
-├── results/<experiment>/   raw results of the run_* scripts, read by make_tables
+├── results/<experiment>/   the run_* scripts' records and trees, read by make_tables
+├── work/<experiment>/      the programs' own outputs (reports, logs, comparisons)
 └── tables/                 the tables and the figures' data (make_tables), read by plots/
 ```
 
@@ -30,15 +31,47 @@ data/
 
 ## results/
 
-| Folder                                                                                  | Written by                                           | Read by `make_tables` (tables)                                                                                                  |
-| --------------------------------------------------------------------------------------- | ---------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
-| `scaling/`, `random_start/`, `seqlen/`, `representatives/`, `round_limit/`, `pandemic/` | `run_benchmarks --experiments <folder>`              | scaling, random_tree, baseline_10k, comparators, scaling_methods, seqlen, representative_sensitivity, maple; not `round_limit/` |
-| `baselines/`                                                                            | `run_baselines` (`--run`, or recorded runs imported) | random_tree, maple, baseline_10k, comparators, scaling_methods                                                                  |
-| `calibration/`                                                                          | `run_calibration`                                    | bootstrap                                                                                                                       |
-| `fastme/`                                                                               | `run_fastme`                                         | fastme                                                                                                                          |
-| `gtr_fit/`                                                                              | `run_gtr_fit_recovery`                               | gtr_fit                                                                                                                         |
-| `silva/`                                                                                | `run_silva`                                          | silva_support, silva_clades, silva_gtdb                                                                                         |
-| `viridian/`                                                                             | `run_viridian`                                       | viridian                                                                                                                        |
+`results/<experiment>/<dataset>/<program>/<n>/`: one record per run, `<run>.json`, and the run's tree, `<run>.nwk`.
+`<n>` is the number of sequences; the real datasets (`silva144`, `viridian`) have no `<n>` level. `<run>` is `rep<r>` (a
+dataset replicate) or `rep<r>_seed<s>` (and a seed), plus `_cap<P>` or `_rounds<k>` where the experiment varies them.
+Files that sum up several runs (summaries, per-branch tables) sit next to the runs they cover. The programs' own outputs
+(vecme's reports and logs, comparisons with the true tree, scores) are in `work/`, under the same paths; a script skips
+a run whose record exists.
 
-`run_benchmarks`' runs are in `<experiment>/<set>/<n>/`, named `rep<r>_seed<s>` (a dataset replicate and a seed), with
-the tree (`.nwk`), the report (`.json`) and their scores; each script's `--help` lists its files.
+| Experiment        | Datasets                                          | Programs                                                                              | Written by                        | Read by `make_tables`                                            |
+| ----------------- | ------------------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
+| `scaling`         | `rnasim`, `jc10k`, `jc1k`, `yule10k`              | `vecme`, `dipper`, `fasttree_me`, `fasttree_ml`, `veryfasttree_me`, `veryfasttree_ml` | `run_benchmarks`, `run_baselines` | scaling, comparators, random_tree, scaling_methods, baseline_10k |
+| `random_start`    | `rnasim`, `jc10k`                                 | `vecme`, `fasttree_*`, `veryfasttree_*`, `fastme`                                     | `run_benchmarks`, `run_baselines` | baseline_10k                                                     |
+| `seqlen`          | `jc100k`, `jc1000k` (`jc10k`: the `scaling` runs) | `vecme`                                                                               | `run_benchmarks`                  | seqlen                                                           |
+| `representatives` | `rnasim`, `jc10k`                                 | `vecme`                                                                               | `run_benchmarks`                  | representative_sensitivity                                       |
+| `round_limit`     | `rnasim`, `jc10k`, `yule10k`                      | `vecme`                                                                               | `run_benchmarks`                  |                                                                  |
+| `pandemic`        | `cmaple_<scale>` (CMAPLE's nine sets)             | `vecme`, `cmaple`, `maple`, `cmaple_published`, `maple_published`                     | `run_benchmarks`, `run_baselines` | maple                                                            |
+| `calibration`     | `rnasim`, `yule10k`, `cmaple_0.0001`              | `vecme`                                                                               | `run_calibration`                 | bootstrap, calibration, pandemic_branches                        |
+| `fastme`          | `jc10k`, `rnasim`, `jc1m`, `rna1m`                | `vecme`, `fastme`                                                                     | `run_fastme`                      | fastme, fastme_cases                                             |
+| `gtr_fit`         | the GTR+G test alignments                         | `vecme`                                                                               | `run_gtr_fit_recovery`            | gtr_fit                                                          |
+| `silva`           | `silva144`                                        | `vecme`, `fasttree_me`, `fasttree_ml`                                                 | `run_silva`                       | silva_support, silva_clades, silva_organelles, silva_gtdb        |
+| `viridian`        | `viridian`                                        | `vecme`, `cmaple`, `maple_published`                                                  | `run_viridian`                    | viridian, viridian_time                                          |
+
+`<program>_published`: results taken as published (trees, times), not run here.
+
+### Run records
+
+Every run record has these fields; a value that was not measured is `null`.
+
+| Field                              | Content                                                                                                                                                                    |
+| ---------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `experiment`, `dataset`, `program` | its folders                                                                                                                                                                |
+| `sequences`, `sites`               | the alignment                                                                                                                                                              |
+| `replicate`, `seed`                | the dataset replicate, and the program's seed                                                                                                                              |
+| `software`                         | `name`, `version`, `options` (the command line, without paths)                                                                                                             |
+| `hardware`                         | `gpus` (their names; `[]` on the CPU), `cpu` (model), `cpu_threads`                                                                                                        |
+| `start_tree`                       | `own` (the program's default), `sample` (vecme's sample and place), `random` (a given random tree)                                                                         |
+| `time_s`                           | `wall`: the whole process, timed from outside the program; the times the program reports (vecme: `total` and its stages, `read`, `start_tree`, `search`, `branch_lengths`) |
+| `memory_mib`                       | `host_peak`, `gpu_peak`                                                                                                                                                    |
+| `bme_length`                       | the balanced minimum-evolution length of the tree, as the program reports it                                                                                               |
+| `vs_true`                          | against the true tree: `splits` (n - 3), `missed`, `missed_pct`, `counted_by`                                                                                              |
+| `details`                          | anything else the program or the run recorded                                                                                                                              |
+
+Where the experiment needs them: `vs_true_backbone` (the same on the splits of the 100,000-sequence tree that the larger
+sets expand), `bme_length_rescored` (`value`, `cap`: by `bme_scores`), `true_bme_length_rescored`, `vs_reference`
+(`run`, `missed_pct`: against another run's tree).
