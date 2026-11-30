@@ -8,7 +8,7 @@ which shares no code with the search.
 Three arms per case:
   sample  each program's own start: vecme sample-and-place (seed rep + 1);
           FastME BIONJ, NNI and SPR, rerun from its own output until the topology stops changing,
-          at most 5 reruns (its time: the first run alone)
+          at most 5 reruns (its time: the first run alone, and all runs)
   rand    the same random start tree for both (the set's, rooted as the paper's);
           FastME rerun from it until the topology stops changing,
           at most 8 runs (its time: all runs)
@@ -267,6 +267,7 @@ def score_case(
             "rf_vs_fastme": rf(tree, theirs, "fastme"),
             "solver": solver_entry(report),
             "fastme_wall_s": times[arm],
+            "fastme_total_s": references[arm]["wall_s"],  # all runs, to the tree scored here
             "rel_diff": (length - references[arm]["L"]) / references[arm]["L"],
         }
         if arm != "polish":
