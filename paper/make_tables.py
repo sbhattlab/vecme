@@ -42,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 from paper._config import DEFAULT_RESULTS_DIR, DEFAULT_TABLES_DIR
-from paper.utils import read_json
+from paper.utils import read_json, run_folder
 
 SIZES_EXPANDED = (
     1_000_000  # from here on, the PASTA-tree datasets expand the 100,000-leaf alignment (backbone)
@@ -857,7 +857,9 @@ def table_scaling_methods(results: Path) -> Outputs:
 def table_silva_support(results: Path) -> Outputs:
     """Builds Table S14 (silva_support) and Fig. 4b's data:
     results -> {tableS14_silva_support.md, silva_support.tsv}."""
-    path = one_file(results / "silva", "silva144_dedup_tbe_B*_quantiles.json")
+    path = one_file(
+        run_folder(results, "silva", "silva144", "vecme"), "silva144_dedup_tbe_B*_quantiles.json"
+    )
     data = read_json(path)
     rows: list[dict] = []
     for index, b in enumerate(data["bins"]):
@@ -911,7 +913,8 @@ def table_silva_clades(results: Path) -> Outputs:
     A clade's path is its best node and its ancestors up to the root,
     each with the branch above it (length, TBE and leaves below).
     """
-    bio = read_json(one_file(results / "silva", "silva144_real_biology_B*.json"))
+    vecme = run_folder(results, "silva", "silva144", "vecme")
+    bio = read_json(one_file(vecme, "silva144_real_biology_B*.json"))
     clades, paths = [], []
     for section, rank in (
         ("domains", "domain"),
@@ -960,7 +963,8 @@ def table_silva_organelles(results: Path) -> Outputs:
     SILVA files chloroplasts and mitochondria under Bacteria;
     the other bacteria are the rest of Bacteria.
     """
-    bio = read_json(one_file(results / "silva", "silva144_real_biology_B*.json"))
+    vecme = run_folder(results, "silva", "silva144", "vecme")
+    bio = read_json(one_file(vecme, "silva144_real_biology_B*.json"))
     if "eukaryota_clade_breakdown" not in bio:
         raise MissingResults("silva144_real_biology: no eukaryota_clade_breakdown")
     e = bio["eukaryota_clade_breakdown"]
@@ -1004,10 +1008,12 @@ def table_silva_organelles(results: Path) -> Outputs:
 def table_silva_gtdb(results: Path) -> Outputs:
     """Builds Table S15 (silva_gtdb) and Fig. 4c's data:
     results -> {tableS15_silva_gtdb.md, silva_gtdb.tsv}."""
-    record = read_json(results / "silva" / "gtdb_labelled_scores.json")
+    record = read_json(results / "silva" / "silva144" / "gtdb_labelled_scores.json")
     out = record["trees"]
     if missing := [tag for tag in GTDB_TREES if tag not in out]:
-        raise MissingResults(f"silva/gtdb_labelled_scores.json: no scores for {', '.join(missing)}")
+        raise MissingResults(
+            f"silva/silva144/gtdb_labelled_scores.json: no scores for {', '.join(missing)}"
+        )
     ranks = [rank.capitalize() for rank in RANKS[1:6]]
     table = pd.DataFrame(
         [
