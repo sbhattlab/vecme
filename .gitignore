@@ -26,6 +26,8 @@ notes/
 tmp/
 jobs/
 CLAUDE.md
+# Local script that packs the Zenodo data record
+scripts/prepare_zenodo.sh
 # LaTeX version of the paper's tables (local)
 paper/latex/
 # Local working copy of the manuscript
