@@ -114,8 +114,10 @@ CALIBRATION_SETS = (
 # CMAPLE_VIRIDIAN; MAPLE: as reported, "around 10 days" on 14 cores of an Intel Xeon Gold 6252
 # (De Maio et al. 2025, Nature, doi:10.1038/s41586-025-09567-x)
 VIRIDIAN_GENOMES = 2_072_111
-CMAPLE_VIRIDIAN = "viridian/cmaple_2.0.0/all/run.json"
-B200_VIRIDIAN = "viridian/b200/real_trees.jsonl"
+VIRIDIAN_RESULTS = "viridian/viridian"  # <experiment>/<dataset>
+VIRIDIAN_TREE = f"{VIRIDIAN_RESULTS}/vecme/seed1.json"
+CMAPLE_VIRIDIAN = f"{VIRIDIAN_RESULTS}/cmaple/seed1.json"
+B200_VIRIDIAN = tuple(f"{VIRIDIAN_RESULTS}/vecme/b200_gpus{n}.json" for n in (1, 8))
 MAPLE_VIRIDIAN_REPORTED = {"days": 10, "cores": 14, "cpu": "Intel Xeon Gold 6252"}
 SECONDS_PER_DAY = 86_400
 # Fig. S5b: the branches of our tree of the bootstrapped pandemic simulation (100,000 sequences,
@@ -1256,9 +1258,9 @@ def table_gtr_fit(results: Path) -> Outputs:
 def table_viridian(results: Path) -> Outputs:
     """Builds Tables S11-S13 (viridian_*) and the data of Figs 3c, S5:
     results -> their .md and .tsv."""
-    s = read_json(results / "viridian" / "summary.json")
+    s = read_json(results / VIRIDIAN_RESULTS / "vecme" / "summary.json")
     # read as text: the record goes on unchanged as the figures' data
-    path = results / "viridian" / "resolution_by_month.tsv"
+    path = results / VIRIDIAN_RESULTS / "vecme" / "resolution_by_month.tsv"
     months = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
     out: Outputs = {}
 
@@ -1361,33 +1363,31 @@ def table_viridian_time(results: Path) -> Outputs:
     (start tree, search, branch lengths); CMAPLE's wall time; MAPLE's as reported:
     results -> {viridian_time.tsv}."""
     paths = {
-        "our tree": results / "viridian" / "tree.json",
-        "B200 runs": results / B200_VIRIDIAN,
+        "our tree": results / VIRIDIAN_TREE,
         "CMAPLE": results / CMAPLE_VIRIDIAN,
-    }
+    } | {f"B200 run {Path(p).stem}": results / p for p in B200_VIRIDIAN}
     if missing := [f"{name} ({path})" for name, path in paths.items() if not path.exists()]:
         raise MissingResults(f"viridian_time: no {', '.join(missing)}")
     ours, cmaple = read_json(paths["our tree"]), read_json(paths["CMAPLE"])
-    b200 = [json.loads(line)["record"] for line in paths["B200 runs"].read_text().splitlines()]
-    details = ours["details"]
-    genomes = [details["input"]["sequences"], cmaple["genomes"], *(r["N"] for r in b200)]
-    if not b200 or set(genomes) != {VIRIDIAN_GENOMES}:
+    b200 = [read_json(results / p) for p in B200_VIRIDIAN]
+    genomes = [ours["sequences"], cmaple["sequences"], *(r["sequences"] for r in b200)]
+    if set(genomes) != {VIRIDIAN_GENOMES}:
         raise MissingResults(
             f"viridian_time: runs not all on {VIRIDIAN_GENOMES:,} genomes: {genomes}"
         )
-    gpus = {short_gpu(d.split(": ", 1)[1]) for d in details["devices"] if d.startswith("GPU ")}
-    if details["settings"]["accelerator"] != "gpu" or len(gpus) != 1:
+    gpus = {short_gpu(g) for g in ours["hardware"]["gpus"]}
+    if len(gpus) != 1:
         raise MissingResults(
-            f"viridian_time: our run is not on one GPU model: {details['devices']}"
+            f"viridian_time: our run is not on one GPU model: {ours['hardware']['gpus']}"
         )
-    stages = details["time"]
+    stages = ours["time_s"]
     rows = [
         {
             "program": "VecME",
-            "units": len(details["devices"]),
+            "units": len(ours["hardware"]["gpus"]),
             "unit": "GPU",
             "model": gpus.pop(),
-            "cpu_threads": threads_of(paths["our tree"], details),
+            "cpu_threads": ours["hardware"]["cpu_threads"],
             "time_s": stages["start_tree"] + stages["search"] + stages["branch_lengths"],
             "source": "measured",
         }
@@ -1395,23 +1395,24 @@ def table_viridian_time(results: Path) -> Outputs:
     rows += [
         {
             "program": "VecME",
-            "units": r["n_gpus"],
+            "units": len(r["hardware"]["gpus"]),
             "unit": "GPU",
-            "model": short_gpu(r["gpu_name"]),
-            "cpu_threads": r["cpu_threads"],
-            "time_s": r["dt_mb_gpu"] + r["dt_bl_gpu"],  # start tree and search, branch lengths
+            "model": short_gpu(r["hardware"]["gpus"][0]),
+            "cpu_threads": r["hardware"]["cpu_threads"],
+            # as the program timed them: start tree and search, branch lengths
+            "time_s": r["time_s"]["start_tree_and_search"] + r["time_s"]["branch_lengths"],
             "source": "measured",
         }
-        for r in sorted(b200, key=lambda r: r["n_gpus"])
+        for r in sorted(b200, key=lambda r: len(r["hardware"]["gpus"]))
     ]
     rows += [
         {
             "program": "CMAPLE",
-            "units": cmaple["threads"],
+            "units": cmaple["hardware"]["cpu_threads"],
             "unit": "CPU core",
-            "model": cmaple["cpu"],
-            "cpu_threads": cmaple["threads"],
-            "time_s": cmaple["wall_s"],
+            "model": cmaple["hardware"]["cpu"],
+            "cpu_threads": cmaple["hardware"]["cpu_threads"],
+            "time_s": cmaple["time_s"]["wall"],
             "source": "measured",
         },
         {
