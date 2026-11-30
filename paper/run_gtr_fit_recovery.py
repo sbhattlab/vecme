@@ -20,8 +20,9 @@ Flow:    each alpha x sites x divergence x replicate
            |      (skipped if its report exists)
            v
          alpha_hat, RMS error of the log exchangeabilities
-Outputs: data/results/gtr_fit/runs/<alignment>.{nwk,json}    vecme's reports
-         data/results/gtr_fit/recovery.tsv                   one row per alignment (make_tables.py)
+Outputs: data/results/gtr_fit/gtr_gc/vecme/<sequences>/recovery.tsv   one row per alignment: the
+                                                                     fits' record (make_tables.py)
+         data/work/gtr_fit/gtr_gc/vecme/<sequences>/<alignment>.{nwk,json}   vecme's reports
 
     pixi run -e paper python -m paper.run_gtr_fit_recovery
 """
@@ -33,12 +34,14 @@ from pathlib import Path
 
 import numpy as np
 
-from paper.utils import parse_common_args, read_json
+from paper.utils import parse_common_args, read_json, run_folder
 
 RATES = np.array([1.0, 4.0, 1.0, 1.0, 4.0, 1.0])  # true exchangeabilities AC, AG, AT, CG, CT, GT
 PI = np.array([0.30, 0.20, 0.27, 0.23])  # true base frequencies A, C, G, T
 SEED = 20261115  # the paper's: alignment seed = SEED + 1000 rep + 100 alpha + sites + 1000 p
 PAIRS_FOR_SCALE = 4000  # leaf pairs whose median p-distance sets the tree's scale
+EXPERIMENT, DATASET = "gtr_fit", "gtr_gc"  # the simulated GTR+GC alignments
+PROGRAM = "vecme"
 COLUMNS = (
     "alpha_true\tsites\ttarget_p\treplicate\talpha_hat\trate_rms_log_error\tAC\tAG\tAT\tCG\tCT\tGT\t"
     "iterations\tfit_seconds\tconverged\tpairs"
@@ -194,9 +197,10 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    out_dir = args.results_dir / "gtr_fit"
-    runs = out_dir / "runs"
+    out_dir = run_folder(args.results_dir, EXPERIMENT, DATASET, PROGRAM, args.sequences)
+    runs = run_folder(args.work_dir, EXPERIMENT, DATASET, PROGRAM, args.sequences)
     runs.mkdir(parents=True, exist_ok=True)
+    out_dir.mkdir(parents=True, exist_ok=True)
     true_rates = RATES * 6.0 / RATES.sum()
     lines = [COLUMNS]
     for alpha in args.alphas:
