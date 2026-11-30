@@ -69,7 +69,8 @@ comparison's sets (`fastme`) are subsets, as the paper's: `jc10k` and `rnasim` o
 - **Requires:** `pixi run build` (`vecme`, `bme_scores`, `eval_cmaple_rf`); `simulate_data`;
   `download_data --sources cmaple` (pandemic sets)
 - **Inputs:** `data/datasets/<set>/<n>/rep<r>.fa`, `rep<r>.true.nwk`; `data/datasets/cmaple/simulated/`
-- **Outputs:** `data/results/<experiment>/<set>/<n>/rep<r>_seed<s>.{nwk,json}` and their scores against the true tree
+- **Outputs:** `data/results/<experiment>/<set>/vecme/<n>/rep<r>_seed<s>.{json,nwk}`: each run's record (with its RF
+  distance to the true tree) and tree; vecme's own outputs in `data/work/`
 
 vecme (`-m JC69`) on the simulated sets, scored against their true trees. `--experiments`: `scaling`, `random_start`,
 `seqlen`, `representatives`, `round_limit`, `pandemic` (default: all), each with the paper's sets, sizes, replicates and
@@ -77,24 +78,23 @@ seeds.
 
 ## Comparison programs
 
-- **Command:** `pixi run -e paper run_baselines --run FAMILY ...`, or `--source SOURCE` to import recorded runs
-- **Requires:** `pixi run build` (`eval_cmaple_rf`); for `--run`: `simulate_data`, `download_data --sources cmaple`, and
-  for `--run dipper` the DIPPER program (`--dipper`, e.g. `extern/dipper/bin/dipper`: `install_baselines`)
-- **Inputs:** for `--run`, the simulated sets and `data/datasets/cmaple/simulated/`; for `--source`, the recorded runs
-  (a git repository, with `--ref`, or a folder)
-- **Outputs:** `data/results/baselines/{default,default_100k,default_yule,random_start,dipper,maple}/`; with `--source`,
-  `PROVENANCE.json` (commit, and each imported file's recorded path and checksum)
+- **Command:** `pixi run -e paper run_baselines --run FAMILY ...`
+- **Requires:** `pixi run build` (`eval_cmaple_rf`); `simulate_data`, `download_data --sources cmaple`, and for
+  `--run dipper` the DIPPER program (`--dipper`, e.g. `extern/dipper/bin/dipper`: `install_baselines`)
+- **Inputs:** the simulated sets and `data/datasets/cmaple/simulated/`
+- **Outputs:** `data/results/<experiment>/<set>/<program>/<n>/rep<r>.{json,nwk}`: each run's record and tree, in the
+  experiments `scaling` (`default`, `dipper`), `random_start` and `pandemic` (`maple`)
 
 FastTree, VeryFastTree, FastME, DIPPER, MAPLE and CMAPLE, each tree scored against the true tree. `--run` takes the
-families `default`, `random_start`, `dipper` and `maple`. The programs do not depend on vecme, so recorded runs can be
-imported unchanged instead (`--source`), in the same layout. One of `--run` and `--source` is needed.
+families `default`, `random_start`, `dipper` and `maple`.
 
 ## FastME comparison
 
 - **Command:** `pixi run -e paper run_fastme`
 - **Requires:** `pixi run build` (`vecme`, `bme_scores`); `simulate_data --sets fastme`
 - **Inputs:** `data/datasets/fastme/<set>/<n>/rep<r>.fa`, `rep<r>.true.nwk`, `rep<r>.random_start.nwk`
-- **Outputs:** `data/results/fastme/<set>/<n>/rep<r>_*`, `rep<r>.case.json`; `data/results/fastme/cases.jsonl`
+- **Outputs:** `data/results/fastme/<set>/<n>/rep<r>.json`, one record per case (both programs, every start); the trees
+  and the programs' outputs in `data/work/fastme/`
 
 vecme and FastME on the same JC69 distance matrix, from their own and from the same random start trees, every tree
 rescored exactly.
@@ -106,8 +106,8 @@ rescored exactly.
   `download_data --sources cmaple`
 - **Inputs:** `data/datasets/<set>/<n>/rep0.fa`, `rep0.true.nwk`; `data/datasets/cmaple/simulated/` (the 100K set and
   CMAPLE's and MAPLE's trees)
-- **Outputs:** `data/results/calibration/<set>/<n>/` (trees, supports, per-branch tables); the summaries in
-  `data/results/calibration/`
+- **Outputs:** `data/results/calibration/<set>/vecme/<n>/`: the runs' records and trees, the per-branch tables and the
+  summaries; vecme's outputs and the supports in `data/work/calibration/`
 
 The supports of a reference tree's branches from 64 bootstrap replicates and from 8 repeat searches, against the true
 tree. `--steps ref boot seed score`; `--replicates A-B` spreads the bootstrap over jobs.
@@ -117,7 +117,8 @@ tree. `--steps ref boot seed score`; `--replicates A-B` spreads the bootstrap ov
 - **Command:** `pixi run -e paper run_gtr_fit_recovery`
 - **Requires:** `pixi run build` (`vecme`)
 - **Inputs:** none (alignments simulated with the paper's settings and seeds)
-- **Outputs:** `data/results/gtr_fit/runs/<alignment>.{nwk,json}`, `data/results/gtr_fit/recovery.tsv`
+- **Outputs:** `data/results/gtr_fit/gtr_gc/vecme/<sequences>/recovery.tsv`, one row per alignment; vecme's reports in
+  `data/work/gtr_fit/`
 
 vecme's GTR+GC fit (`-m GTR+GC --max-rounds 0`, on the CPU) on alignments of 1,000 sequences simulated under GTR with
 gamma rates, compared with the true shape and exchangeabilities.
@@ -128,7 +129,8 @@ gamma rates, compared with the true shape and exchangeabilities.
 - **Requires:** `pixi run build` (`vecme`, `reattach_left_out`); `download_data --sources silva144`; for the gtdb step,
   SILVA's ARB database dumped as text with ARB's tools (`--arb-dump`; ARB is not in the pixi environments)
 - **Inputs:** `data/datasets/silva144/SILVA_144_SSURef_tax_silva_full_align_trunc.fasta.gz`
-- **Outputs:** `data/results/silva/`
+- **Outputs:** `data/results/silva/silva144/`: the runs' records and trees and the summaries; the searched sequences and
+  the programs' outputs in `data/work/silva/`
 
 `--steps`, in order: `distinct` (the columns and sequences searched), `tree` (`-m GTR+GC`), `replicates` (the bootstrap;
 `--replicates A-B` spreads it over jobs), `supports`, `records`, `leaveout`, `gtdb`.
@@ -139,7 +141,8 @@ gamma rates, compared with the true shape and exchangeabilities.
 - **Requires:** `pixi run build`; `download_data --sources viridian`
 - **Inputs:** `data/datasets/viridian/12733488/extracted/*.maple`, `data/datasets/viridian/15546527/*.jsonl.zip`,
   `data/datasets/viridian/alias_key.json` (the Pango alias key, for the records step)
-- **Outputs:** `data/results/viridian/`
+- **Outputs:** `data/results/viridian/viridian/`: the runs' records and trees and the summaries; the programs' outputs
+  in `data/work/viridian/`
 
 `--steps`, in order: `maple` (MAPLE's tree and each genome's lineage and date), `tree` (`-m JC69`), `replicates` (the
 bootstrap; `--replicates A-B`), `repeats` (repeat searches), `supports`, `records`.
@@ -148,7 +151,7 @@ bootstrap; `--replicates A-B`), `repeats` (repeat searches), `supports`, `record
 
 - **Command:** `pixi run -e paper make_tables`
 - **Requires:** the `run_*` scripts' results
-- **Inputs:** `data/results/`
+- **Inputs:** `data/results/` (the layout and the run records: [data/results/README.md](../data/results/README.md))
 - **Outputs:** `data/tables/tableS<N>_<name>.md` (one Markdown table per supplementary table) and
   `data/tables/<name>.tsv` (the figures' data)
 

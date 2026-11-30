@@ -39,9 +39,9 @@ Flow:    each set x size x replicate
            v
          bme_scores: exact lengths;
          vecme --supports: RF to the true tree and between the programs' trees
-Outputs: data/results/fastme/<set>/<n>/rep<r>_*.{nwk,json}       trees, vecme reports, FastME runs
-         data/results/fastme/<set>/<n>/rep<r>.case.json            the case's record
-         data/results/fastme/cases.jsonl                           every case found (make_tables.py)
+Outputs: data/results/fastme/<set>/<n>/rep<r>.json      the case's record: both programs, every arm
+                                                       (one record per case, no program level)
+         data/work/fastme/<set>/<n>/rep<r>_*.{nwk,json}   trees, vecme reports, FastME runs
 
     pixi run -e paper python -m paper.run_fastme --sets jc10k rnasim --sizes 1000 2000
 """
@@ -75,6 +75,7 @@ RAND_MAX_N = (
 )
 ARMS = ("sample", "rand", "polish")
 MODEL = "JC69"
+EXPERIMENT = "fastme"  # the folder of the case records (results) and the runs (work)
 FASTME_NNI_SPR = ["-n", "B", "-s"]  # BME NNI and SPR, the better of both
 FASTME_SPR = ["-s"]
 # FastME to convergence, as the paper's runs:
@@ -198,7 +199,7 @@ def solver_entry(report: dict) -> dict:
 def score_case(
     fasta: Path, true_tree: Path, folder: Path, name: str, arms: list[str], args
 ) -> dict:
-    """Runs and scores one case: (alignment, true tree) -> its record (cases.jsonl's fields)."""
+    """Runs and scores one case: (alignment, true tree) -> its record."""
     seed = int(name.removeprefix("rep")) + 1
     phylip = folder / f"{name}.phy"
     if not phylip.exists():
@@ -316,7 +317,6 @@ def main() -> None:
     parser.add_argument("--fastme", default=FASTME)
     args = parser.parse_args()
 
-    out_dir = args.results_dir / "fastme"
     for tag in args.sets:
         for n in args.sizes or CASES[tag]:
             replicates = (
@@ -324,8 +324,8 @@ def main() -> None:
             )
             for r in replicates:
                 fasta = args.datasets_dir / "fastme" / tag / str(n) / f"rep{r}.fa"
-                folder = out_dir / tag / str(n)
-                case = folder / f"rep{r}.case.json"
+                folder = args.work_dir / EXPERIMENT / tag / str(n)
+                case = args.results_dir / EXPERIMENT / tag / str(n) / f"rep{r}.json"
                 if case.exists() and not args.overwrite:
                     continue
                 if not fasta.exists():
@@ -337,12 +337,6 @@ def main() -> None:
                 true_tree = fasta.with_name(f"rep{r}.true.nwk")
                 write_json(case, score_case(fasta, true_tree, folder, f"rep{r}", arms, args))
                 print(f"run_fastme: {tag} {n} rep{r} done", flush=True)
-    cases = sorted(out_dir.glob("*/*/rep*.case.json"))
-    records = [read_json(c) for c in cases]
-    records.sort(key=lambda c: (c["tag"], c["n"], c["rep"]))
-    out_dir.mkdir(parents=True, exist_ok=True)
-    (out_dir / "cases.jsonl").write_text("".join(json.dumps(c) + "\n" for c in records))
-    print(f"run_fastme: {len(records)} cases in {out_dir / 'cases.jsonl'}")
 
 
 if __name__ == "__main__":

@@ -68,7 +68,14 @@ def main() -> None:
     shutil.copyfile(work / "source_true.nwk", data / "rnasim" / "true_topo.tree")
 
     cpu = ["--accelerator", "cpu", "--devices", THREADS]
-    paths = ["--datasets-dir", str(data), "--results-dir", str(results)]
+    paths = [
+        "--datasets-dir",
+        str(data),
+        "--results-dir",
+        str(results),
+        "--work-dir",
+        str(work / "work"),
+    ]
     step("paper.download_data", "--dry-run", "--datasets-dir", str(data))
     step("paper.simulate_data", "--sets", "rnasim", "jc10k", "yule10k", "--sizes", SIZE,
          "--replicates", "0", "1", "--datasets-dir", str(data))  # fmt: skip
@@ -79,7 +86,7 @@ def main() -> None:
          "--replicates", "0", "1", "--caps", "16", "64", "--exact-max", "50", "--score-cap", "16",
          *cpu, *paths)  # fmt: skip
     step("paper.run_calibration", "--sets", f"rnasim_{SIZE}", f"yule10k_{SIZE}", "--bootstrap", "4",
-         "--repeats", "2", *cpu, *paths)  # fmt: skip
+         "--repeats", "2", *cpu, *paths, "--work-dir", str(work / "work"))  # fmt: skip
     step(
         "paper.run_fastme",
         "--sets",
@@ -93,7 +100,7 @@ def main() -> None:
     )
     step("paper.run_gtr_fit_recovery", "--sequences", "40", "--replicates", "0", "--alphas", "0.5",
          "--sites", "1000", "--divergence", "0.1", "--threads", THREADS,
-         "--results-dir", str(results))  # fmt: skip
+         "--results-dir", str(results), "--work-dir", str(work / "work"))  # fmt: skip
     step("paper.run_baselines", "--run", "default", "--sets", "yule10k", "--sizes", SIZE,
          "--replicates", "0", "--threads", THREADS, *paths)  # fmt: skip
     # The stand-in for SILVA: the alignment with its first sequences cut short
@@ -106,7 +113,7 @@ def main() -> None:
             fo.write(f">{name}\n{seq}\n")
     step("paper.run_silva", "--steps", "distinct", "tree", "replicates", "supports", "--alignment",
          str(work / "silva.fa"), "--bootstrap", "2", "--max-sites", "500", "--min-sites", "300",
-         *cpu, "--results-dir", str(results))  # fmt: skip
+         *cpu, "--results-dir", str(results), "--work-dir", str(work / "work"))  # fmt: skip
     step("paper.run_viridian", "--help")
     step(
         "paper.make_tables",
