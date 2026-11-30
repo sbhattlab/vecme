@@ -27,14 +27,13 @@ BAR_WIDTH = 0.62
 LABEL_ROTATION = 45  # degrees
 
 
-def duration(seconds: float) -> str:
-    """Writes a time as the bar's label: seconds -> '27 min', '3.4 h', '1.7 days' or '10 days'."""
+def duration(seconds: float, decimals: int = 1) -> str:
+    """Writes a time as the bar's label: (seconds, decimals) -> '5.9 min', '41.5 h' or '1.7 days'."""
     if seconds < HOUR:
-        return f"{seconds / MINUTE:.0f} min"
+        return f"{seconds / MINUTE:.{decimals}f} min"
     if seconds < DAY:
-        return f"{seconds / HOUR:.1f} h"
-    days = seconds / DAY
-    return f"{days:.1f} days" if days < 10 else f"{days:.0f} days"  # two significant figures
+        return f"{seconds / HOUR:.{decimals}f} h"
+    return f"{seconds / DAY:.{decimals}f} days"
 
 
 def run_label(row: dict[str, str]) -> str:
@@ -72,7 +71,8 @@ def main() -> None:
             hatch="////" if reported else None,
             linewidth=1.0,
         )
-        label = ("~" if reported else "") + duration(seconds)
+        # A reported time keeps its source's precision ("around 10 days")
+        label = "~" + duration(seconds, decimals=0) if reported else duration(seconds)
         ax.text(x, seconds * 1.25, label, ha="center", fontsize=TIME_FONTSIZE)
     ax.set_yscale("log")
     ax.set_ylim(base, HEADROOM * max(times))
