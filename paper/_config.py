@@ -5,7 +5,9 @@ from typing import Final
 
 DEFAULT_DATA_DIR: Final = "data"
 DEFAULT_DATASETS_DIR: Final = f"{DEFAULT_DATA_DIR}/datasets"  # downloads and simulated sets
-DEFAULT_RESULTS_DIR: Final = f"{DEFAULT_DATA_DIR}/results"  # raw results of the run_*.py scripts
+DEFAULT_RESULTS_DIR: Final = f"{DEFAULT_DATA_DIR}/results"  # run records and trees (run_*.py)
+# The programs' own outputs: reports, logs, comparisons (run_*.py)
+DEFAULT_WORK_DIR: Final = f"{DEFAULT_DATA_DIR}/work"
 # Markdown tables and figure data (make_tables.py)
 DEFAULT_TABLES_DIR: Final = f"{DEFAULT_DATA_DIR}/tables"
 
