@@ -181,18 +181,23 @@ def rf_pct(vecme: str, tree: Path, other: Path, prefix: Path, overwrite: bool) -
 
 
 def solver_entry(report: dict) -> dict:
-    """Takes the run's time and devices from a vecme report: report -> the case's solver entry."""
+    """Takes the run's time and devices from a vecme report: report -> the case's solver entry.
+
+    wall_s: the whole run, from reading the input to the tree written (vecme's own clock).
+    start_tree_and_search_s: the start tree and search alone.
+    """
     details = report["details"]
     devices = details["devices"]
     gpus = [d for d in devices if d.startswith("GPU")]
     return {
-        "wall_s": details["time"]["start_tree"] + details["time"]["search"],
+        "wall_s": report["time"],
         "bl_s": details["time"]["branch_lengths"],
         "n_gpus": len(gpus),
         "gpu_name": gpus[0].split(": ", 1)[1] if gpus else "",
         "devices": devices,
         "rounds_run": report["rounds_run"],
         "solver_len": report["bme_length"],
+        "start_tree_and_search_s": details["time"]["start_tree"] + details["time"]["search"],
     }
 
 
