@@ -27,7 +27,7 @@ Flow:    maple        MAPLE's tree with the genomes' names, and each genome's li
          records      agreement and support by branch length,
                       named variants and lineages, local resolution by sampling month
          (a search whose record exists is skipped, unless --overwrite)
-Outputs: data/results/viridian/viridian/                           (data/README.md)
+Outputs: data/results/viridian/viridian/                           (data/results/README.md)
            maple_published/tree.nwk, tips.tsv   MAPLE's tree (rooted, as published) and the genomes
            vecme/seed<s>.{json,nwk}             record and tree of the tree (seed 1) and of the
                                                 repeat searches

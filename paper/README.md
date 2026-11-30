@@ -151,7 +151,7 @@ bootstrap; `--replicates A-B`), `repeats` (repeat searches), `supports`, `record
 
 - **Command:** `pixi run -e paper make_tables`
 - **Requires:** the `run_*` scripts' results
-- **Inputs:** `data/results/` (the layout and the run records: [data/README.md](../data/README.md))
+- **Inputs:** `data/results/` (the layout and the run records: [data/results/README.md](../data/results/README.md))
 - **Outputs:** `data/tables/tableS<N>_<name>.md` (one Markdown table per supplementary table) and
   `data/tables/<name>.tsv` (the figures' data)
 

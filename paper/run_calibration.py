@@ -27,7 +27,7 @@ Flow:    each calibration set
            v
          per-branch tables (columns of the paper's support_calibration) and their summaries
 Outputs: data/results/calibration/<set>/vecme/<n>/
-           <run>.{json,nwk}                     each run's record (data/README.md) and tree;
+           <run>.{json,nwk}                     each run's record (data/results/README.md) and tree;
                                                 the reference's record has vs_true once scored
            <tag>_{boot,seed}_branches.tsv       node size p branch_length exact tbe delta_true
                                                 correct true_transfer
@@ -178,7 +178,7 @@ def folder_of(root: Path, tag: str) -> Path:
 
 
 def run_name(seed: int, boot: int | None = None) -> str:
-    """Names a run as data/README.md does:
+    """Names a run as data/results/README.md does:
     (seed, bootstrap replicate or None) -> rep0_seed<s>, rep0_seed<s>_boot<rrr>."""
     name = f"rep{REPLICATE}_seed{seed}"
     return name if boot is None else f"{name}_boot{boot:03d}"
@@ -317,7 +317,8 @@ def score(args: Namespace, tag: str) -> None:
     ]
     if missing:
         print(
-            f"{tag}: {len(missing)} runs missing (first {missing[0]}); scoring is left to the run that finds them all"
+            f"{tag}: {len(missing)} runs missing (first {missing[0]}); "
+            "scoring is left to the run that finds them all"
         )
         return
     gather([work / f"{name}.boottrees" for name in boot_runs], work / "boot.nwk", args.overwrite)

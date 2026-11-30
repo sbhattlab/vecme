@@ -26,7 +26,7 @@ def write_json(path: Path, data: dict) -> None:
     path.write_text(json.dumps(data, indent=1) + "\n", encoding="utf-8")
 
 
-# Run records (data/README.md): the fields every record has, and the ways a search starts
+# Run records (data/results/README.md): the fields every record has, and the ways a search starts
 RECORD_FIELDS = (
     "experiment",
     "dataset",
@@ -51,7 +51,8 @@ def run_folder(
     root: Path, experiment: str, dataset: str, program: str, n: int | None = None
 ) -> Path:
     """Names the folder of a program's runs:
-    (results or work dir, experiment, dataset, program, n) -> <root>/<experiment>/<dataset>/<program>/<n>.
+    (results or work dir, experiment, dataset, program, n)
+    -> <root>/<experiment>/<dataset>/<program>/<n>.
 
     The real datasets have one size: no <n> level (n None).
     """
@@ -214,7 +215,8 @@ def search_options(args: Namespace, alignment: Path, model: str, dedup: bool = F
 
 
 def cpu_model() -> str | None:
-    """Reads the CPU's model name: -> e.g. "AMD Ryzen Threadripper PRO 5995WX 64-Cores" (None if unknown)."""
+    """Reads the CPU's model name:
+    -> e.g. "AMD Ryzen Threadripper PRO 5995WX 64-Cores" (None if unknown)."""
     try:
         for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
             if line.startswith("model name"):

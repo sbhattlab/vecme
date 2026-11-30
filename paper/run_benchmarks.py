@@ -21,7 +21,7 @@ Flow:    each experiment x set x size x run of the paper's design
          10^6 and 10^7 expanded sequences: also the backbone splits; pandemic sets: eval_cmaple_rf
            |
            v
-         the run's record and tree (data/README.md)
+         the run's record and tree (data/results/README.md)
            |
            v
          seqlen (up to --exact-max sequences): BME lengths of our and the true trees,
@@ -235,7 +235,8 @@ def prefix_of(args: Namespace, r: Run) -> Path:
 
 
 def record_of(args: Namespace, r: Run) -> Path:
-    """Gives the path of a run's record: run -> data/results/<experiment>/<set>/vecme/<n>/<name>.json."""
+    """Gives the path of a run's record:
+    run -> data/results/<experiment>/<set>/vecme/<n>/<name>.json."""
     return run_folder(args.results_dir, experiment_of(r), r.set, PROGRAM, r.n) / f"{r.name}.json"
 
 

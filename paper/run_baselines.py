@@ -22,7 +22,7 @@ Flow:    each family x set x size x replicate
          the program (wall time, CPU time and peak memory from the OS)
            |      (skipped if its record exists)
            v
-         eval_cmaple_rf against the true tree -> the run's record and tree (data/README.md)
+         eval_cmaple_rf against the true tree -> the run's record and tree (data/results/README.md)
 Outputs: data/results/<experiment>/<set>/<program>/<n>/rep<r>.{json,nwk}: each run's record and tree
            programs: fasttree_me, fasttree_ml, veryfasttree_me, veryfasttree_ml, fastme, dipper;
            maple: cmaple_published, maple_published
@@ -180,7 +180,7 @@ def baseline_record(
     scores: dict,
     **details,
 ) -> dict:
-    """Builds the record of one comparison run (data/README.md):
+    """Builds the record of one comparison run (data/results/README.md):
     (its set, program, size, replicate, software, hardware, start, measures, scores) -> record."""
     return {
         "experiment": EXPERIMENTS[family],

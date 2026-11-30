@@ -1,7 +1,7 @@
 """Every table of the paper and the data behind its figures,
 from the raw results (Tables S1-S15; Figs 2-4, S1-S5).
 
-Inputs:  data/results/<experiment>/<set>/<program>/<n>/   the run records (data/README.md):
+Inputs:  data/results/<experiment>/<set>/<program>/<n>/   the run records (data/results/README.md):
            scaling/, random_start/, seqlen/,              one per run, <run>.json
            representatives/, pandemic/
            fastme/<set>/<n>/rep<r>.json                   one record per case (run_fastme.py)
@@ -316,7 +316,7 @@ def run_row(path: Path, results: Path) -> dict | None:
 
 
 def our_runs(results: Path, experiment: str, program: str | None = "vecme") -> pd.DataFrame:
-    """Reads the run records of one experiment (data/README.md):
+    """Reads the run records of one experiment (data/results/README.md):
     (results dir, experiment, program folder or None for all) -> one row per run, in run order,
     blanks as NaN."""
     folder = results / experiment
@@ -558,7 +558,8 @@ def table_maple(results: Path) -> Outputs:
                     "hardware_note": (
                         ""
                         if ours
-                        else "archived CPU benchmark; CPU model/thread allocation not established locally"
+                        else "archived CPU benchmark; CPU model/thread allocation not established "
+                        "locally"
                     ),
                     "resolved_metric": "fraction of true splits missing among branches >=1 expected substitution",
                 }

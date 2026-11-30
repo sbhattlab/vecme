@@ -35,7 +35,7 @@ Flow:    distinct     the alignment vecme searches: the 1,600 columns most occup
          gtdb         the sequences with a GTDB classification: their own trees
                       (vecme, FastTree with --fasttree) and the tree, scored against GTDB's ranks
          Each run (a search) is skipped if its record exists, the other outputs if they exist.
-Outputs: data/results/silva/silva144/                   records and trees (data/README.md)
+Outputs: data/results/silva/silva144/                   records and trees (data/results/README.md)
            vecme/<run>.{json,nwk}                       one record and tree per run:
                                                         seed1 (the searched sequences),
                                                         seed1_boot<r> (bootstrap replicate r),
@@ -95,7 +95,8 @@ from paper.utils import (
 )
 
 ALIGNMENT = f"{DEFAULT_DATASETS_DIR}/silva144/SILVA_144_SSURef_tax_silva_full_align_trunc.fasta"
-EXPERIMENT, DATASET = "silva", "silva144"  # results/<experiment>/<dataset>/ (data/README.md)
+# results/<experiment>/<dataset>/ (data/results/README.md)
+EXPERIMENT, DATASET = "silva", "silva144"
 STEPS = ("distinct", "tree", "replicates", "supports", "records", "leaveout", "gtdb")
 SIZE_BINS = (
     ("2", 2, 2),
