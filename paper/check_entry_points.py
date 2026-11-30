@@ -100,7 +100,7 @@ def main() -> None:
     )
     step("paper.run_gtr_fit_recovery", "--sequences", "40", "--replicates", "0", "--alphas", "0.5",
          "--sites", "1000", "--divergence", "0.1", "--threads", THREADS,
-         "--results-dir", str(results))  # fmt: skip
+         "--results-dir", str(results), "--work-dir", str(work / "work"))  # fmt: skip
     step("paper.run_baselines", "--run", "default", "--sets", "yule10k", "--sizes", SIZE,
          "--replicates", "0", "--threads", THREADS, *paths)  # fmt: skip
     # The stand-in for SILVA: the alignment with its first sequences cut short

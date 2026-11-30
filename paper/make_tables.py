@@ -1129,11 +1129,19 @@ def table_representatives(results: Path) -> Outputs:
     return {"tableS1_representative_sensitivity.md": rounded(table, decimals)}
 
 
+def fastme_cases(results: Path) -> list[dict]:
+    """Reads the FastME comparison's case records: results -> one record per case,
+    ordered by set, size and replicate."""
+    paths = sorted((results / "fastme").glob("*/*/rep*.json"))
+    if not paths:
+        raise MissingResults(f"{results}/fastme/<set>/<n>/rep<r>.json")
+    records = [json.loads(p.read_text()) for p in paths]
+    return sorted(records, key=lambda c: (c["tag"], c["n"], c["rep"]))
+
+
 def table_fastme(results: Path) -> Outputs:
     """Builds Table S3 (fastme): results -> {tableS3_fastme.md}."""
-    rows = pd.read_json(results / "fastme" / "cases.jsonl", lines=True, precise_float=True).to_dict(
-        "records"
-    )
+    rows = fastme_cases(results)
     order = list(FASTME_SETS)
     ppm = 1e6
 
@@ -1149,7 +1157,7 @@ def table_fastme(results: Path) -> Outputs:
         if expected(arm, r["n"]) and not isinstance(r[arm], dict)
     ]
     if missing:
-        raise MissingResults(f"fastme/cases.jsonl: no FastME comparison for {'; '.join(missing)}")
+        raise MissingResults(f"fastme: no FastME comparison for {'; '.join(missing)}")
     cases = []
     for rank, (arm, start) in enumerate(arms):
         for r in rows:
@@ -1199,16 +1207,12 @@ def table_fastme(results: Path) -> Outputs:
 def table_fastme_cases(results: Path) -> Outputs:
     """Builds Fig. 2b's data, one row per alignment of the FastME comparison,
     each program from its own start tree: results -> {fastme_cases.tsv}."""
-    rows = pd.read_json(results / "fastme" / "cases.jsonl", lines=True, precise_float=True).to_dict(
-        "records"
-    )
+    rows = fastme_cases(results)
     missing = [
         f"{r['tag']} {r['n']:,} rep {r['rep']}" for r in rows if not isinstance(r["sample"], dict)
     ]
     if missing:
-        raise MissingResults(
-            f"fastme/cases.jsonl: no own-start comparison for {'; '.join(missing)}"
-        )
+        raise MissingResults(f"fastme: no own-start comparison for {'; '.join(missing)}")
     cases = pd.DataFrame(
         {
             "dataset": [FASTME_SETS[r["tag"]] for r in rows],
@@ -1221,13 +1225,13 @@ def table_fastme_cases(results: Path) -> Outputs:
     if blank := [
         f"{c.dataset} {c.n:,} rep {c.rep}" for c in cases[cases.isna().any(axis=1)].itertuples()
     ]:
-        raise MissingResults(f"fastme/cases.jsonl: no RF error for {'; '.join(blank)}")
+        raise MissingResults(f"fastme: no RF error for {'; '.join(blank)}")
     return {"fastme_cases.tsv": cases}
 
 
 def table_gtr_fit(results: Path) -> Outputs:
     """Builds Table S2 (gtr_fit): results -> {tableS2_gtr_fit.md}."""
-    rows = pd.read_csv(results / "gtr_fit" / "recovery.tsv", sep="\t")
+    rows = pd.read_csv(one_file(results / "gtr_fit", "*/*/*/recovery.tsv"), sep="\t")
 
     fits = rows.groupby(["alpha_true", "sites", "target_p"], as_index=False).agg(
         median=("alpha_hat", every("median")),
