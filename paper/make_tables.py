@@ -118,7 +118,8 @@ CALIBRATION_SETS = (
     ),
 )
 # Fig. 3b: the time to a tree of the Viridian genomes. Ours: the tree step of run_viridian.py, and
-# runs on one and eight B200 GPUs recorded in B200_VIRIDIAN (the benchmark harness before vecme 0.1.0);
+# runs on one and eight B200 GPUs recorded in B200_VIRIDIAN (one: vecme 0.1.0, timed from
+# outside; eight: the benchmark harness before vecme 0.1.0);
 # CMAPLE: one run of version 2.0.0 on the same alignment, its threads and wall time recorded in
 # CMAPLE_VIRIDIAN; MAPLE: as reported, "around 10 days" on 14 cores of an Intel Xeon Gold 6252
 # (De Maio et al. 2025, Nature, doi:10.1038/s41586-025-09567-x)
