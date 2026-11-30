@@ -8,7 +8,8 @@ Flow:    a 300-sequence alignment and its tree from make_test_fasta stand in for
            v
          download_data --dry-run;
          simulate_data (60 sequences; FastME sets of 30, also from a 600-sequence expansion);
-         run_benchmarks, run_calibration, run_fastme, run_gtr_fit_recovery,
+         run_benchmarks, run_calibration, run_fastme (its records copied as the B200 ones),
+         run_gtr_fit_recovery,
          run_baselines --run default on them;
          run_silva's steps up to the supports on the alignment with five sequences cut short
          (left out by --min-sites);
@@ -98,6 +99,9 @@ def main() -> None:
         *cpu,
         *paths,
     )
+    # The stand-in for the B200 records of Table S3: a copy of each case's own record
+    for case in list((results / "fastme").glob("*/*/rep*.json")):
+        shutil.copyfile(case, case.with_name(f"{case.stem}_b200.json"))
     step("paper.run_gtr_fit_recovery", "--sequences", "40", "--replicates", "0", "--alphas", "0.5",
          "--sites", "1000", "--divergence", "0.1", "--threads", THREADS,
          "--results-dir", str(results), "--work-dir", str(work / "work"))  # fmt: skip

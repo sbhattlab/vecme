@@ -1165,10 +1165,15 @@ def fastme_cases(results: Path) -> list[dict]:
 
 
 def table_fastme(results: Path) -> Outputs:
-    """Builds Table S3 (fastme): results -> {tableS3_fastme.md}."""
+    """Builds Table S3 (fastme): results -> {tableS3_fastme.md}.
+
+    Per start tree, dataset and size: mean times, the replicates in which our tree is at least as
+    short, and the relative length difference and SPR gain (mean and SD, in units of 10^-6).
+    Our times also on one B200 GPU, from the same cases' records rep<r>_b200.json.
+    """
     rows = fastme_cases(results)
     order = list(FASTME_SETS)
-    ppm = 1e6
+    per_million = 1e6
 
     arms = (("sample", "own"), ("rand", "same random"))
 
@@ -1183,49 +1188,73 @@ def table_fastme(results: Path) -> Outputs:
     ]
     if missing:
         raise MissingResults(f"fastme: no FastME comparison for {'; '.join(missing)}")
+    # FastME's time to the tree scored: all its runs (fastme_total_s, recorded by run_fastme)
+    untimed = [
+        f"{r['tag']} {r['n']:,} rep {r['rep']} ({arm})"
+        for r in rows
+        for arm, _ in arms
+        if expected(arm, r["n"]) and "fastme_total_s" not in r[arm]
+    ]
+    if untimed:
+        raise MissingResults(
+            f"fastme: no fastme_total_s for {untimed[0]} and {len(untimed) - 1} more"
+        )
+    # Our runs of the same cases on one B200 GPU: (arm, set, size, replicate) -> solver entry
+    b200 = {
+        (arm, r["tag"], r["n"], r["rep"]): r[arm]["solver"]
+        for p in sorted((results / "fastme").glob("*/*/rep*_b200.json"))
+        for r in [json.loads(p.read_text())]
+        for arm, _ in arms
+        if isinstance(r.get(arm), dict)
+    }
+    if absent := [
+        f"{r['tag']} {r['n']:,} rep {r['rep']} ({arm})"
+        for r in rows
+        for arm, _ in arms
+        if expected(arm, r["n"]) and (arm, r["tag"], r["n"], r["rep"]) not in b200
+    ]:
+        raise MissingResults(f"fastme: no B200 run (rep<r>_b200.json) for {'; '.join(absent)}")
     cases = []
     for rank, (arm, start) in enumerate(arms):
         for r in rows:
             if not expected(arm, r["n"]):
                 continue
             x = r[arm]
+            other = b200[(arm, r["tag"], r["n"], r["rep"])]
             cases.append(
                 {
                     "Start tree": start,
                     "Dataset": FASTME_SETS[r["tag"]],
                     "N": r["n"],
                     "rank": (rank, order.index(r["tag"]), r["n"]),
-                    "length": ppm * x["rel_diff"],
-                    "shorter": 100 * (x["L"] <= x["L_fastme"] * (1 + 1e-12)),
-                    "rf_fastme": x["rf_truth_fastme"],
-                    "rf_ours": x["rf_truth"],
-                    "spr": ppm * max(0.0, x["spr"]["rel_gain"]),
-                    "time_fastme": x["fastme_wall_s"],
+                    "time_fastme": x["fastme_total_s"],
                     "time_ours": x["solver"]["wall_s"],
+                    "gpu": short_gpu(x["solver"]["gpu_name"]),
+                    "time_b200": other["wall_s"],
+                    "gpu_b200": short_gpu(other["gpu_name"]),
+                    "shorter": x["L"] <= x["L_fastme"] * (1 + 1e-12),
+                    "length": per_million * x["rel_diff"],
+                    "spr": per_million * max(0.0, x["spr"]["rel_gain"]),
                 }
             )
     cases = pd.DataFrame(cases).sort_values("rank", kind="stable")
+    ours = f"VecME time, {one(set(cases['gpu']), 'GPU models')} (s)"
+    ours_b200 = f"VecME time, {one(set(cases['gpu_b200']), 'GPU models')} (s)"
     table = cases.groupby(["Start tree", "Dataset", "N"], sort=False, as_index=False).agg(
         **{
-            "Replicates": ("length", "size"),
-            "Length diff. (ppm)": ("length", every("mean")),
-            "Length SD": ("length", every("std")),
-            "Ours ≤ FastME (%)": ("shorter", every("mean")),
-            "Normalised RF distance, FastME (%)": ("rf_fastme", every("mean")),
-            "Normalised RF distance, FastME SD": ("rf_fastme", every("std")),
-            "Normalised RF distance, ours (%)": ("rf_ours", every("mean")),
-            "Normalised RF distance, ours SD": ("rf_ours", every("std")),
-            "SPR gain (ppm)": ("spr", every("mean")),
+            "FastME time (s)": ("time_fastme", every("mean")),
+            ours: ("time_ours", every("mean")),
+            ours_b200: ("time_b200", every("mean")),
+            "VecME ≤ FastME": ("shorter", lambda s: f"{int(s.sum())}/{len(s)}"),
+            "Length diff. (×10⁻⁶)": ("length", every("mean")),
+            "Length diff. SD": ("length", every("std")),
+            "SPR gain (×10⁻⁶)": ("spr", every("mean")),
             "SPR gain SD": ("spr", every("std")),
-            "Time FastME (s)": ("time_fastme", every("mean")),
-            "Time FastME SD": ("time_fastme", every("std")),
-            "Time ours (s)": ("time_ours", every("mean")),
-            "Time ours SD": ("time_ours", every("std")),
         }
     )
-    decimals = {"Length diff. (ppm)": 1, "Length SD": 1, "Ours ≤ FastME (%)": 0}
-    decimals |= dict.fromkeys(table.columns[7:13], 2)
-    decimals |= {"Time FastME (s)": 0, "Time FastME SD": 0, "Time ours (s)": 2, "Time ours SD": 2}
+    decimals = {"FastME time (s)": 1, ours: 2, ours_b200: 2}
+    spread = ["Length diff. (×10⁻⁶)", "Length diff. SD", "SPR gain (×10⁻⁶)", "SPR gain SD"]
+    decimals |= dict.fromkeys(spread, 2)
     return {"tableS3_fastme.md": rounded(table, decimals)}
 
 
