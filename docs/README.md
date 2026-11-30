@@ -2,6 +2,16 @@
 
 Installation and a first run: [README](../README.md).
 
+## Environment setup
+
+```bash
+pixi run build                        # default environment: build/vecme, the tests and the paper's tools
+pixi install -e paper                 # paper environment: the paper's scripts, plots and comparison programs
+pixi run -e paper install_baselines   # MAPLE and DIPPER, into extern/
+```
+
+## Pages
+
 | Page                             | Covers                              |
 | -------------------------------- | ----------------------------------- |
 | [development.md](development.md) | building and testing from source    |
@@ -9,7 +19,7 @@ Installation and a first run: [README](../README.md).
 | [outputs.md](outputs.md)         | output files                        |
 | [usage.md](usage.md)             | command-line options, with examples |
 
-Elsewhere in the repository:
+## Elsewhere in the repository
 
 | Page                                        | Covers                                   |
 | ------------------------------------------- | ---------------------------------------- |
