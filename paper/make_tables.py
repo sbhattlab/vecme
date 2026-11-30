@@ -1091,14 +1091,16 @@ def table_representatives(results: Path) -> Outputs:
     """Builds Table S1 (representative_sensitivity):
     results -> {tableS1_representative_sensitivity.md}.
 
-    Per dataset, size and cap P: RF to the true tree,
-    the scored BME length minus that of the P = 64 tree of the same replicate,
-    RF to that tree, and the search time (starting tree and rounds, no branch lengths).
+    Per dataset, size and cap P, over each replicate's first seed: RF to the true tree, the
+    scored BME length minus that of the P = 64 tree of the same replicate and seed, and RF to
+    that tree. The second P = 64 run of a replicate (another seed) is not part of the rows.
     """
     runs = our_runs(results, "representatives")
-    # the reference of a replicate: the last of its P = 64 runs in run order (the second seed)
+    # each replicate's sweep: its first seed; the second seed has a P = 64 run only
+    runs = runs[runs["seed"] == runs.groupby(["set", "n", "rep"])["seed"].transform("min")]
     reference = runs.loc[runs["cap"] == 64, ["set", "n", "rep", "scored_length"]]
-    reference = reference.drop_duplicates(["set", "n", "rep"], keep="last")
+    if reference.duplicated(["set", "n", "rep"]).any():
+        raise SystemExit("representatives: more than one P = 64 run of a replicate and seed")
     runs = runs.merge(reference, on=["set", "n", "rep"], how="left", suffixes=("", "_ref"))
     runs["delta"] = runs["scored_length"] - runs["scored_length_ref"]
 
@@ -1114,8 +1116,6 @@ def table_representatives(results: Path) -> Outputs:
                 delta_sd=("delta", every("std")),
                 rf_vs=("rf_vs_cap64_pct", all_or_none("mean")),
                 rf_vs_sd=("rf_vs_cap64_pct", all_or_none("std")),
-                time=("topology_time_s", every("mean")),
-                time_sd=("topology_time_s", every("std")),
             )
         )
         groups.append(group.assign(dataset=label))
@@ -1135,13 +1135,9 @@ def table_representatives(results: Path) -> Outputs:
         "delta_sd": "ΔL SD",
         "rf_vs": "Normalised RF distance vs P = 64 (%)",
     }
-    names |= {
-        "rf_vs_sd": "Normalised RF distance vs P = 64 SD",
-        "time": "Time (s)",
-        "time_sd": "Time SD",
-    }
+    names |= {"rf_vs_sd": "Normalised RF distance vs P = 64 SD"}
     table = table.rename(columns=names)[list(names.values())]
-    decimals = dict.fromkeys(list(names.values())[3:9], 3) | {"Time (s)": 1, "Time SD": 1}
+    decimals = dict.fromkeys(list(names.values())[3:9], 3)
     return {"tableS1_representative_sensitivity.md": rounded(table, decimals)}
 
 
