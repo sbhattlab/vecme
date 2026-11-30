@@ -12,9 +12,15 @@ __pycache__/
 *.egg-info/
 .pytest_cache/
 
-# Data, figure outputs and local files (data/README.md is tracked)
+# Data, figure outputs and local files (the READMEs of data/ are tracked)
 data/*
 !data/README.md
+!data/datasets/
+data/datasets/*
+!data/datasets/README.md
+!data/results/
+data/results/*
+!data/results/README.md
 img/
 notes/
 tmp/
