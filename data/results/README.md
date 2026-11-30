@@ -51,8 +51,10 @@ sets expand), `bme_length_rescored` (`value`, `cap`: by `bme_scores`), `true_bme
 
 Times: every program is timed as one process from outside, from its start to its exit (`time_s.wall`, by the script that
 runs it), reading the input and writing the tree included, and nothing else (no scoring, no memory sampling).
-`make_tables` gives each run that time; a run without it (earlier runs) the program's own clock (`total`), else its
-stages, and says which (`timing_scope`).
+`make_tables` gives each run its whole-run time: that, else the program's own clock (`total`: reading the input to the
+tree written), else, for the runs before 0.1.0, `before_search` (converting the input file and loading it onto the GPU,
+timed from outside on the same hardware: `load_b200.json` next to the runs) plus the start tree, search and branch
+lengths; `timing_scope` says which.
 
 ## Experiments
 

@@ -60,15 +60,12 @@ REPLICATES = 5
 DIPPER_ONCE_FROM = 1_000_000
 CPU_LARGEST = 100_000
 COMPARED = ["P2V", "DIPPER", "FastTree-ME", "VFT-ME", "FastTree-ML", "VFT-ML"]
-# What a run's time covers (timing_scope): every program is timed as one process from outside (WALL);
-# runs without that time give the program's own clock (TOTAL), else the stages (STAGES)
-WALL = (
-    "whole process, timed from outside: start-up, reading the input, the search, writing the tree"
-)
-TOTAL = (
-    "the program's own clock: reading the input, the search, writing the tree (no process start-up)"
-)
-STAGES = "start tree, search and branch lengths only (no start-up, reading or writing)"
+# What a run's time covers (timing_scope): the whole run, from reading the input to the tree, for every
+# program: timed from outside (WALL), by the program's own clock (TOTAL), or, for the runs before
+# vecme 0.1.0, converting and loading the input (timed from outside on the same GPU) plus the search
+WALL = "whole run, timed from outside: start-up, reading the input, the search, writing the tree"
+TOTAL = "whole run by the program's own clock: reading the input, the search, writing the tree"
+LOADED = "whole run: converting and loading the input (timed from outside), then the search"
 SD = "sample SD (ddof=1); blank for one measurement"
 
 GPU_MODELS = {
@@ -267,17 +264,20 @@ def short_gpu(name: str) -> str:
 
 
 def run_time(record: dict) -> tuple[float, str]:
-    """Reads the time a table gives for a run: record -> (seconds, what they cover).
+    """Reads a run's whole-run time: record -> (seconds, what they cover).
 
-    Every program: the whole process, timed from outside; runs without it (earlier runs): the
-    program's own clock, else the stages it reports.
+    Timed from outside where measured, else by the program's own clock, else (runs before vecme
+    0.1.0) the time before the search plus the search's stages.
     """
     t = record["time_s"]
     if t.get("wall") is not None:
         return t["wall"], WALL
     if t.get("total") is not None:
         return t["total"], TOTAL
-    return stages_time(t), STAGES
+    if t.get("before_search") is not None:
+        return t["before_search"] + stages_time(t), LOADED
+    where = f"{record['experiment']}/{record['dataset']}/{record['program']}"
+    raise MissingResults(f"{where}: a run without a whole-run time")
 
 
 def stages_time(t: dict) -> float:
