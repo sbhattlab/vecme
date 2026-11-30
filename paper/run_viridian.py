@@ -8,7 +8,7 @@ Inputs:  data/datasets/viridian/                                    (download_da
              (MAPLE 0.6.11's tree with each genome's Pango lineage and date)
            alias_key.json   Pango alias key (cov-lineages/pango-designation)
 Options: --steps, --replicates, --repeats, --seed, --accelerator, --devices, --min-month-genomes,
-         --min-lineage-genomes, --overwrite
+         --min-lineage-genomes, --results-dir, --work-dir, --overwrite
 Flow:    maple        MAPLE's tree with the genomes' names, and each genome's lineage and date
            |
            v
@@ -26,19 +26,25 @@ Flow:    maple        MAPLE's tree with the genomes' names, and each genome's li
            v
          records      agreement and support by branch length,
                       named variants and lineages, local resolution by sampling month
-Outputs: data/results/viridian/
-           maple.nwk, tips.tsv   MAPLE's tree (rooted, as published) and the genomes
-           tree.{nwk,json}, boot/rep<r>.{boottrees,json}, repeat/seed<s>.{nwk,json},
-           boot.nwk, repeats.nwk
-           supports/{tree,maple}.{boot,repeats,maple,ours}.{support.nwk,json}
-           summary.json, lineages.tsv, resolution_by_month.tsv, runs.jsonl
+         (a search whose record exists is skipped, unless --overwrite)
+Outputs: data/results/viridian/viridian/                           (data/README.md)
+           maple_published/tree.nwk, tips.tsv   MAPLE's tree (rooted, as published) and the genomes
+           vecme/seed<s>.{json,nwk}             record and tree of the tree (seed 1) and of the
+                                                repeat searches
+           vecme/boot<r>.{json,nwk}             record and tree of bootstrap replicate r (001-100)
+           vecme/summary.json, lineages.tsv, resolution_by_month.tsv
              (the paper's record names and fields)
+         data/work/viridian/viridian/vecme/
+           seed<s>.*, boot<r>.*                 vecme's reports, logs and trees (.boottrees)
+           boot.nwk, repeats.nwk                the replicates' and the repeats' trees, one per line
+           supports/{tree,maple}.{boot,repeats,maple,ours}.{support.nwk,json}
 
     pixi run -e paper python -m paper.run_viridian --steps tree replicates --replicates 1-25
 """
 
 import json
 
+from argparse import Namespace
 from io import TextIOWrapper
 from pathlib import Path
 from zipfile import ZipFile
@@ -50,17 +56,22 @@ from paper._config import DEFAULT_DATASETS_DIR
 from paper.utils import (
     auc,
     concatenate_trees,
+    link_tree,
     parse_common_args,
     pct,
     read_json,
     read_tree,
+    run_folder,
     run_vecme,
     search_options,
     span,
     supports,
+    vecme_record,
     write_json,
+    write_record,
 )
 
+EXPERIMENT = DATASET = "viridian"
 DATA = f"{DEFAULT_DATASETS_DIR}/viridian"
 ALIGNMENT = f"{DATA}/12733488/extracted/Viridian_2Malignment_filtered_masked_noShortDeletions.maple"
 MAPLE_JSONL = "Viridian_2M_noShortDel_deeper_SPRTA0611_tree_combined.jsonl"
@@ -170,11 +181,11 @@ def alignment_names(path: Path) -> tuple[list[str], int]:
 
 def maple_tree(jsonl_zip: Path, alignment: Path, out: Path, overwrite: bool) -> None:
     """Writes MAPLE's tree with the genomes' names and a table of the genomes:
-    (JSONL, alignment) -> maple.nwk, tips.tsv.
+    (JSONL, alignment) -> tree.nwk, tips.tsv.
 
     Branch lengths in substitutions per site; the tree stays rooted as published.
     """
-    if not overwrite and (out / "maple.nwk").exists() and (out / "tips.tsv").exists():
+    if not overwrite and (out / "tree.nwk").exists() and (out / "tips.tsv").exists():
         return
     names, sites = alignment_names(alignment)
     with ZipFile(jsonl_zip) as z, TextIOWrapper(z.open(MAPLE_JSONL), encoding="utf-8") as fh:
@@ -230,7 +241,7 @@ def maple_tree(jsonl_zip: Path, alignment: Path, out: Path, overwrite: bool) -> 
         else:
             parts.append(")" if u == root else f"):{length[u]:.7g}")
     out.mkdir(parents=True, exist_ok=True)
-    (out / "maple.nwk").write_text("".join(parts) + ";\n")
+    (out / "tree.nwk").write_text("".join(parts) + ";\n")
     tips = np.flatnonzero(is_tip)
     pd.DataFrame(
         {
@@ -260,10 +271,26 @@ def maple_tree(jsonl_zip: Path, alignment: Path, out: Path, overwrite: bool) -> 
 # ---- vecme runs ----
 
 
-def search_time(report: dict) -> float:
+def search(args: Namespace, options: list[str], run: str, tree: str = ".nwk") -> None:
+    """Runs a vecme search unless its record exists: (args, options without -p, run name) -> None.
+
+    vecme writes its outputs to the work folder, its tree as <run><tree> (.boottrees for a
+    bootstrap replicate); the record and the tree go to the results folder: <run>.json, <run>.nwk.
+    """
+    record = args.results_dir / f"{run}.json"
+    if record.exists() and not args.overwrite:
+        return
+    prefix = args.work_dir / run
+    report = run_vecme(args.vecme, options, prefix, args.overwrite)
+    host = read_json(Path(f"{prefix}.host.json"))
+    write_record(record, vecme_record(report, host, EXPERIMENT, DATASET, None, None))
+    link_tree(Path(f"{prefix}{tree}"), args.results_dir / f"{run}.nwk")
+
+
+def search_time(record: dict) -> float:
     """Sums the timed stages of a run as the paper times them:
-    report -> seconds (start tree, search, branch lengths)."""
-    t = report["details"]["time"]
+    record -> seconds (start tree, search, branch lengths)."""
+    t = record["time_s"]
     return t["start_tree"] + t["search"] + t["branch_lengths"]
 
 
@@ -532,12 +559,14 @@ def resolution(
     return pd.DataFrame(rows)
 
 
-def records(out: Path, alias_path: Path, min_month: int, min_lineage: int) -> None:
+def records(args: Namespace, maple_dir: Path, tree: str) -> None:
     """Writes the records of the analysis:
-    (results folder) -> summary.json, lineages.tsv, resolution_by_month.tsv."""
-    report = read_json(out / "tree.json")
-    sites = report["details"]["input"]["sites"]
-    sup = out / "supports"
+    (args, MAPLE's folder, the tree's run name) -> summary.json, lineages.tsv,
+    resolution_by_month.tsv."""
+    out = args.results_dir
+    record = read_json(out / f"{tree}.json")
+    sites = record["sites"]
+    sup = args.work_dir / "supports"
     ours = read_tree(sup / "tree.boot.support.nwk")
     maple = read_tree(sup / "maple.boot.support.nwk")
     o = branches(
@@ -558,22 +587,23 @@ def records(out: Path, alias_path: Path, min_month: int, min_lineage: int) -> No
             "repeats": read_tree(sup / "maple.repeats.support.nwk"),
         },
     )
-    tips = pd.read_csv(out / "tips.tsv", sep="\t", dtype=str, keep_default_na=False)
-    alias = json.loads(alias_path.read_text(encoding="utf-8"))
+    tips = pd.read_csv(maple_dir / "tips.tsv", sep="\t", dtype=str, keep_default_na=False)
+    alias = json.loads(args.alias.read_text(encoding="utf-8"))
 
-    runs = sorted((out / "boot").glob("rep*.json")), sorted((out / "repeat").glob("seed*.json"))
+    repeat_runs = [p for p in sorted(out.glob("seed*.json")) if p.stem != tree]
+    runs = sorted(out.glob("boot*.json")), repeat_runs
     boot_s = [search_time(read_json(p)) for p in runs[0]]
-    device = report["details"]["devices"]
+    gpu_peak = record["memory_mib"]["gpu_peak"]
     summary_runs = {
-        "genomes": report["details"]["input"]["sequences"],
+        "genomes": record["sequences"],
         "sites": sites,
-        "devices": device,
-        "n_gpus": (len(device) if report["details"]["settings"]["accelerator"] == "gpu" else 0),
-        "reference_s": search_time(report),
-        "rounds_run": report["rounds_run"],
+        "devices": record["details"]["devices"],
+        "n_gpus": len(record["hardware"]["gpus"]),
+        "reference_s": search_time(record),
+        "rounds_run": record["details"]["rounds_run"],
         # nan for a report from before gpu_memory_peak_mib (it measured the whole card)
-        "gpu_memory_gib": report["details"]["memory"].get("gpu_memory_peak_mib", np.nan) / 1024,
-        "host_memory_gib": report["details"]["memory"]["host_ram_mib"] / 1024,
+        "gpu_memory_gib": np.nan if gpu_peak is None else gpu_peak / 1024,
+        "host_memory_gib": record["memory_mib"]["host_peak"] / 1024,
         "bootstrap_trees": len(boot_s),
         "bootstrap_mean_s": float(sum(boot_s) / len(boot_s)) if boot_s else np.nan,
         "bootstrap_total_gpu_h": float(sum(boot_s) / 3600),
@@ -664,7 +694,7 @@ def records(out: Path, alias_path: Path, min_month: int, min_lineage: int) -> No
         "tree_length_substitutions": float(mm["sub"].sum()),
     }
 
-    lin = lineage_rows(ours, maple, o, m, tips, alias, min_lineage)
+    lin = lineage_rows(ours, maple, o, m, tips, alias, args.min_lineage_genomes)
     lin.to_csv(out / "lineages.tsv", sep="\t", index=False, float_format="%.6g")
     keys = (
         "genomes",
@@ -719,12 +749,9 @@ def records(out: Path, alias_path: Path, min_month: int, min_lineage: int) -> No
         "lineages": lineages,
     }
     write_json(out / "summary.json", summary)
-    resolution(ours, o, tips, alias, min_month).to_csv(
+    resolution(ours, o, tips, alias, args.min_month_genomes).to_csv(
         out / "resolution_by_month.tsv", sep="\t", index=False, float_format="%.6g"
     )
-    lines = [json.dumps({"run": "tree"} | report)]
-    lines += [json.dumps({"run": p.stem} | read_json(p)) for p in (*runs[0], *runs[1])]
-    (out / "runs.jsonl").write_text("\n".join(lines) + "\n")
     print(f"records: {len(b)} branches of our tree ({len(real)} real), {len(lin)} lineages")
 
 
@@ -770,27 +797,30 @@ def main() -> None:
         "--min-lineage-genomes", type=int, default=1000, help="smallest lineage matched"
     )
     args = parser.parse_args()
-    args.results_dir = args.results_dir / "viridian"
-    out, exe, ow = args.results_dir, args.vecme, args.overwrite
+    maple_dir = run_folder(args.results_dir, EXPERIMENT, DATASET, "maple_published")
+    args.results_dir = run_folder(args.results_dir, EXPERIMENT, DATASET, "vecme")
+    args.work_dir = run_folder(args.work_dir, EXPERIMENT, DATASET, "vecme")
+    out, work, exe, ow = args.results_dir, args.work_dir, args.vecme, args.overwrite
     run = [*search_options(args, args.alignment, "JC69"), "--report-full"]
-    boots = [out / f"boot/rep{r:03d}.boottrees" for r in range(1, args.bootstrap + 1)]
-    repeats = [out / f"repeat/seed{s}.nwk" for s in span(args.repeats)]
+    name = f"seed{args.seed}"  # the tree's run
+    boots = [out / f"boot{r:03d}.nwk" for r in range(1, args.bootstrap + 1)]
+    repeats = [out / f"seed{s}.nwk" for s in span(args.repeats)]
     for step in args.steps:
         if step == "maple":
-            maple_tree(args.maple_jsonl, args.alignment, out, ow)
+            maple_tree(args.maple_jsonl, args.alignment, maple_dir, ow)
         elif step == "tree":
-            run_vecme(exe, [*run, "--seed", str(args.seed)], out / "tree", ow)
+            search(args, [*run, "--seed", str(args.seed)], name)
         elif step == "replicates":
             for r in span(args.replicates or f"1-{args.bootstrap}"):
                 rep = ["--seed", str(args.seed), "-b", f"{r}-{r}"]
-                run_vecme(exe, [*run, *rep], out / f"boot/rep{r:03d}", ow)
+                search(args, [*run, *rep], f"boot{r:03d}", ".boottrees")
         elif step == "repeats":
             for s in span(args.repeats):
-                run_vecme(exe, [*run, "--seed", str(s)], out / f"repeat/seed{s}", ow)
+                search(args, [*run, "--seed", str(s)], f"seed{s}")
         elif step == "supports":
-            boot = concatenate_trees(boots, out / "boot.nwk", ow)
-            rep = concatenate_trees(repeats, out / "repeats.nwk", ow)
-            ours, maple = out / "tree.nwk", out / "maple.nwk"
+            boot = concatenate_trees(boots, work / "boot.nwk", ow)
+            rep = concatenate_trees(repeats, work / "repeats.nwk", ow)
+            ours, maple = out / f"{name}.nwk", maple_dir / "tree.nwk"
             for prefix, tree, replicates in (
                 ("tree.boot", ours, boot),
                 ("tree.repeats", ours, rep),
@@ -799,9 +829,9 @@ def main() -> None:
                 ("maple.repeats", maple, rep),
                 ("maple.ours", maple, ours),
             ):
-                supports(exe, tree, replicates, out / f"supports/{prefix}", ow)
+                supports(exe, tree, replicates, work / f"supports/{prefix}", ow)
         elif step == "records":
-            records(out, args.alias, args.min_month_genomes, args.min_lineage_genomes)
+            records(args, maple_dir, name)
 
 
 if __name__ == "__main__":
