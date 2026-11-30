@@ -77,8 +77,11 @@ GPU-memory sampler and the scoring against the true tree. vecme versions are giv
     GNU time.
 - `random_start`: `vecme`: the B200 runs above, from a random start tree (10,000 sequences); FastTree, VeryFastTree and
   FastME (version not recorded) from one random start tree (every edge 0.05 long), as above.
-- `seqlen`, `representatives`: vecme 0.1.0 on the workstation's GPU, 24 November 2026. Table S9 takes the RF distance
-  and the length difference from the same `seqlen` runs.
+- `seqlen`: vecme 0.1.0 on the workstation's GPU, 24 November 2026. Table S9 takes the RF distance and the length
+  difference from the same runs.
+- `representatives`: before 0.1.0, one NVIDIA B200 and 12 CPU threads per run, records without trees: five replicates at
+  10,000 and 100,000 sequences and one at 10^6, each with the caps 16 to 256 (seed r + 1) and a second cap-64 run (seed
+  r + 11); lengths rescored exactly at 10,000 sequences and with a cap of 1,024 representatives above.
 - `pandemic`: `vecme`: vecme 0.1.0 on the workstation's GPU, 29 November 2026. `cmaple_published`, `maple_published`:
   CMAPLE's and MAPLE's trees and logs in CMAPLE's supplementary data (see `datasets/`), scored here; their times are
   CMAPLE's own "Runtime" and MAPLE's process wall time, on hardware not stated there.
