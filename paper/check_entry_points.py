@@ -68,7 +68,14 @@ def main() -> None:
     shutil.copyfile(work / "source_true.nwk", data / "rnasim" / "true_topo.tree")
 
     cpu = ["--accelerator", "cpu", "--devices", THREADS]
-    paths = ["--datasets-dir", str(data), "--results-dir", str(results)]
+    paths = [
+        "--datasets-dir",
+        str(data),
+        "--results-dir",
+        str(results),
+        "--work-dir",
+        str(work / "work"),
+    ]
     step("paper.download_data", "--dry-run", "--datasets-dir", str(data))
     step("paper.simulate_data", "--sets", "rnasim", "jc10k", "yule10k", "--sizes", SIZE,
          "--replicates", "0", "1", "--datasets-dir", str(data))  # fmt: skip

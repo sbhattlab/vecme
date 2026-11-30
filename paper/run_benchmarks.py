@@ -21,21 +21,23 @@ Flow:    each experiment x set x size x run of the paper's design
          10^6 and 10^7 expanded sequences: also the backbone splits; pandemic sets: eval_cmaple_rf
            |
            v
+         the run's record and tree (data/README.md)
+           |
+           v
          seqlen (up to --exact-max sequences): BME lengths of our and the true trees,
          exact by bme_scores;
          representatives: BME lengths by bme_scores --cap, the paper's evaluator
          (cap: the number of sequences up to --exact-max, i.e. exact, else --score-cap);
-         RF between the tree of each cap and the cap-64 tree
-Outputs: data/results/<experiment>/<set>/<n>/<run>.{nwk,json}, <run>.vs_true.{support.nwk,json}
+         RF between the tree of each cap and the cap-64 tree; both added to the records
+Outputs: data/results/<experiment>/<set>/vecme/<n>/<run>.{json,nwk}: the run's record and tree
            <run>: rep<r>_seed<s>, + _cap<P> (representatives), + _rounds<k> (round_limit)
-         <run>.true_vs.{support.nwk,json},                  expanded alignments (10^6, 10^7)
-         <run>.backbone.json
-         <run>.eval.json                                    pandemic sets (eval_cmaple_rf)
-         <run>.score.json, rep<r>.true.score.json           tree lengths (seqlen, representatives)
-         <run>.vs_cap64 / .vs_seed2.{support.nwk,json}      representatives: RF to the cap-64 tree
-         data/results/seqlen/diagnose_10k_sequences.jsonl   lengths of our and the true trees
-         data/results/representatives/eval/<set>_<n>_rep<r>_P<P>[_seed2].json
-                                                            lengths and RF to the cap-64 tree
+         data/work/<experiment>/<set>/vecme/<n>/: vecme's outputs
+           <run>.{json,log,host.json}                       the search
+           <run>.vs_true.{support.nwk,json}                 RF to the true tree
+           <run>.true_vs.{support.nwk,json}                 expanded alignments: backbone splits
+           <run>.eval.json                                  pandemic sets (eval_cmaple_rf)
+           <run>.score.json, rep<r>.true.score.json         tree lengths (seqlen, representatives)
+           <run>.vs_cap64 / .vs_seed2.{support.nwk,json}    representatives: RF to the cap-64 tree
          The seqlen runs on 10^4 sites are the scaling runs of jc10k.
 
     pixi run -e paper python -m paper.run_benchmarks --experiments scaling --sets rnasim --sizes 1000 5000
@@ -52,15 +54,22 @@ from paper._config import BME_SCORES, DEFAULT_DATASETS_DIR, EVAL_CMAPLE_RF
 from paper.utils import (
     branch_table,
     compare_to_truth,
+    counts_from_supports,
+    link_tree,
     parse_common_args,
     read_json,
+    run_folder,
     run_vecme,
     search_options,
+    split_counts,
     supports,
+    vecme_record,
     write_json,
+    write_record,
 )
 
 MODEL = "JC69"  # the distances of every simulated set
+PROGRAM = "vecme"  # the program folder of every run here
 SIZES = (1_000, 5_000, 10_000, 50_000, 100_000, 1_000_000, 10_000_000)
 N_REPLICATES = 5  # datasets per size, or seeds on one dataset for the expanded alignments
 EXPANDED_SETS = (
@@ -68,6 +77,9 @@ EXPANDED_SETS = (
     "jc10k",
 )  # from 10^6 sequences: clades grown from the 10^5-sequence alignment
 EXPANDED_FROM = 1_000_000
+BACKBONE_COUNTED_BY = "vecme --supports of the true tree over the run's tree"
+# eval_cmaple_rf: the true branches of at least one expected substitution
+RESOLVED_COUNTED_BY = "eval_cmaple_rf, true branches of >= 1 expected substitution"
 BACKBONE_N = 100_000  # sequences of the alignment that the expanded ones grow from
 CAPS = (16, 32, 64, 128, 256)
 REFERENCE_CAP = 64  # the default cap, which the others are compared with
@@ -208,13 +220,23 @@ def dataset_files(args: Namespace, r: Run) -> tuple[Path, Path]:
     return folder / f"rep{r.rep}.fa", folder / f"rep{r.rep}.true.nwk"
 
 
-def prefix_of(args: Namespace, r: Run) -> Path:
-    """Gives the prefix of a run's outputs: run -> data/results/<experiment>/<set>/<n>/<name>.
+def experiment_of(r: Run) -> str:
+    """Gives the experiment whose folders hold a run: run -> experiment.
 
     The seqlen runs on 10^4 sites are the scaling runs of jc10k.
     """
-    experiment = "scaling" if r.experiment == "seqlen" and r.set == "jc10k" else r.experiment
-    return args.results_dir / experiment / r.set / str(r.n) / r.name
+    return "scaling" if r.experiment == "seqlen" and r.set == "jc10k" else r.experiment
+
+
+def prefix_of(args: Namespace, r: Run) -> Path:
+    """Gives the prefix of vecme's outputs of a run:
+    run -> data/work/<experiment>/<set>/vecme/<n>/<name>."""
+    return run_folder(args.work_dir, experiment_of(r), r.set, PROGRAM, r.n) / r.name
+
+
+def record_of(args: Namespace, r: Run) -> Path:
+    """Gives the path of a run's record: run -> data/results/<experiment>/<set>/vecme/<n>/<name>.json."""
+    return run_folder(args.results_dir, experiment_of(r), r.set, PROGRAM, r.n) / f"{r.name}.json"
 
 
 def infer(args: Namespace, r: Run) -> dict:
@@ -236,30 +258,19 @@ def infer(args: Namespace, r: Run) -> dict:
 
 def backbone_errors(args: Namespace, prefix: Path, true_tree: Path, n: int) -> dict:
     """Counts the backbone splits of the true tree missing from a tree:
-    (run prefix, true tree, n) -> record.
+    (run prefix, true tree, n) -> vs_true_backbone of the record.
 
     The 10^6- and 10^7-sequence alignments grow each sequence of a 10^5-sequence alignment into a
     clade of n / 10^5: the true splits with more than n / 10^5 leaves on each side are the
     10^5-sequence tree's.
-    Writes <prefix>.true_vs.{support.nwk,json} (the true tree's branches over the run's tree) and
-    <prefix>.backbone.json.
+    Writes <prefix>.true_vs.{support.nwk,json} (the true tree's branches over the run's tree).
     """
-    out = Path(f"{prefix}.backbone.json")
-    if out.exists() and not args.overwrite:
-        return read_json(out)
     compared = Path(f"{prefix}.true_vs")
     supports(args.vecme, true_tree, Path(f"{prefix}.nwk"), compared, args.overwrite)
     _, branches = branch_table(Path(f"{compared}.support.nwk"))
     backbone = branches["p"] > n // BACKBONE_N
     missing = int((branches["exact"][backbone] < 100.0).sum())
-    total = int(backbone.sum())
-    record = {
-        "backbone_rf": missing,
-        "backbone_max": total,
-        "backbone_rf_pct": 100.0 * missing / max(total, 1),
-    }
-    write_json(out, record)
-    return record
+    return split_counts(int(backbone.sum()), missing, BACKBONE_COUNTED_BY)
 
 
 def eval_pandemic(args: Namespace, prefix: Path, true_tree: Path, sites: int) -> dict:
@@ -281,19 +292,53 @@ def eval_pandemic(args: Namespace, prefix: Path, true_tree: Path, sites: int) ->
     return json.loads(out.read_text(encoding="utf-8"))
 
 
-def compare(args: Namespace, r: Run, report: dict) -> None:
-    """Compares a run's tree with the true tree: run -> its comparison records."""
+def compare(args: Namespace, r: Run, report: dict) -> dict:
+    """Compares a run's tree with the true tree:
+    (run, its report) -> the record's fields vs_true (None without a true tree) and the others.
+
+    Pandemic sets: eval_cmaple_rf on all splits (its percentage as written) and on the true
+    branches of at least one expected substitution (vs_true_resolved).
+    """
     _, true_tree = dataset_files(args, r)
     prefix = prefix_of(args, r)
     if not true_tree.exists():
         print(f"no true tree {true_tree}: {prefix} not compared")
-        return
+        return {"vs_true": None}
     if r.experiment == "pandemic":
-        eval_pandemic(args, prefix, true_tree, report["details"]["input"]["sites"])
-        return
+        e = eval_pandemic(args, prefix, true_tree, report["details"]["input"]["sites"])
+        resolved = e["n_true_res10"], e["n_true_res10"] - e["common_res10"]
+        return {
+            "vs_true": split_counts(
+                e["n_true_splits"], e["n_true_splits"] - e["common_all"], "eval_cmaple_rf"
+            )
+            | {"missed_pct": e["rf_all_pct"]},
+            "vs_true_resolved": split_counts(*resolved, RESOLVED_COUNTED_BY)
+            | {"missed_pct": e["rf_res10_pct"]},
+            "eval_cmaple_rf": e,
+        }
     compare_to_truth(args.vecme, Path(f"{prefix}.nwk"), true_tree, args.overwrite)
+    fields = {"vs_true": counts_from_supports(read_json(Path(f"{prefix}.vs_true.json")))}
     if r.set in EXPANDED_SETS and r.n >= EXPANDED_FROM:
-        backbone_errors(args, prefix, true_tree, r.n)
+        fields["vs_true_backbone"] = backbone_errors(args, prefix, true_tree, r.n)
+    return fields
+
+
+def write_run(args: Namespace, r: Run, report: dict) -> None:
+    """Writes a run's record and tree: (run, its report) -> None."""
+    prefix = prefix_of(args, r)
+    fields = compare(args, r, report)
+    details = {"eval_cmaple_rf": fields.pop("eval_cmaple_rf")} if "eval_cmaple_rf" in fields else {}
+    host = read_json(Path(f"{prefix}.host.json"))
+    record = vecme_record(report, host, experiment_of(r), r.set, r.rep, **fields)
+    record["details"] |= details
+    write_record(record_of(args, r), record)
+    link_tree(Path(f"{prefix}.nwk"), record_of(args, r).with_suffix(".nwk"))
+
+
+def add_to_record(args: Namespace, r: Run, fields: dict) -> None:
+    """Adds fields to a run's record: (run, fields) -> None."""
+    path = record_of(args, r)
+    write_record(path, read_json(path) | fields)
 
 
 def score(
@@ -361,13 +406,11 @@ def rf_between(args: Namespace, prefix: Path, other: Path, label: str) -> float:
 
 
 def representative_records(args: Namespace, runs: list[Run]) -> None:
-    """Scores the sweep of the cap on representatives:
-    runs -> eval/<set>_<n>_rep<r>_P<P>[_seed2].json.
+    """Scores the sweep of the cap on representatives: runs -> their records, completed.
 
-    Per tree, as the paper's records:
-    its BME length (key L_cap<cap>, cap = n when exact) and the RF distance to the cap-64 tree of
-    the same seed (key rf_vs_<set>_<n>_rep<r>_P64); for the cap-64 tree,
-    the RF distance to the second sample's cap-64 tree (key rf_vs_..._P64_seed2).
+    Per tree: its BME length by the paper's evaluator (bme_length_rescored; cap = n when exact)
+    and, for the caps other than 64, its RF distance to the cap-64 tree of the same seed
+    (vs_reference); for the first cap-64 tree, the RF distance to the second sample's.
     """
     sweep = [r for r in runs if r.experiment == "representatives"]
     for set_name, n, rep in sorted({(r.set, r.n, r.rep) for r in sweep}):
@@ -386,31 +429,29 @@ def representative_records(args: Namespace, runs: list[Run]) -> None:
             [Path(f"{p}.score.json") for p in prefixes.values()],
             score_cap,
         )
-        cap_key = f"L_cap{score_cap}"
-        base = f"{set_name}_{n}_rep{rep}_P{REFERENCE_CAP}"
         seed = min(r.seed for r in group)  # the first sample; the second is seed + SECOND_SAMPLE
-        reference = prefixes.get(f"rep{rep}_seed{seed}_cap{REFERENCE_CAP}")
-        second = prefixes.get(f"rep{rep}_seed{seed + SECOND_SAMPLE}_cap{REFERENCE_CAP}")
+        reference = f"rep{rep}_seed{seed}_cap{REFERENCE_CAP}"
+        second = f"rep{rep}_seed{seed + SECOND_SAMPLE}_cap{REFERENCE_CAP}"
         for r, length in zip(group, lengths):
             cap, prefix = int(r.options[-1]), prefixes[r.name]
-            record = {cap_key: length}
-            name = f"{set_name}_{n}_rep{rep}_P{cap}"
-            if r.seed != seed:
-                name += "_seed2"
-            elif cap != REFERENCE_CAP and reference is not None:
-                record[f"rf_vs_{base}"] = rf_between(args, prefix, reference, "vs_cap64")
-            elif cap == REFERENCE_CAP and second is not None:
-                record[f"rf_vs_{base}_seed2"] = rf_between(args, prefix, second, "vs_seed2")
-            write_json(args.results_dir / "representatives" / "eval" / f"{name}.json", record)
+            fields: dict = {"bme_length_rescored": {"value": length, "cap": score_cap}}
+            other = None
+            if r.seed == seed and cap != REFERENCE_CAP:
+                other, label = reference, "vs_cap64"
+            elif r.seed == seed and cap == REFERENCE_CAP:
+                other, label = second, "vs_seed2"
+            if other in prefixes:
+                rf = rf_between(args, prefix, prefixes[other], label)
+                fields["vs_reference"] = {"run": other, "missed_pct": rf}
+            add_to_record(args, r, fields)
 
 
 def seqlen_records(args: Namespace, runs: list[Run]) -> None:
-    """Scores the seqlen trees and their true trees exactly: runs -> diagnose_10k_sequences.jsonl.
+    """Scores the seqlen trees and their true trees exactly: runs -> their records, completed.
 
-    Per dataset of at most --exact-max sequences (the paper: 10^4): the BME lengths of our tree and
-    of the true tree on the same alignment, their difference in ppm and our tree's RF error.
+    Per dataset of at most --exact-max sequences (the paper: 10^4): the BME lengths of our tree
+    (bme_length_rescored) and of the true tree on the same alignment (true_bme_length_rescored).
     """
-    lines = []
     for r in runs:
         if r.experiment != "seqlen" or r.n > args.exact_max:
             continue
@@ -420,21 +461,21 @@ def seqlen_records(args: Namespace, runs: list[Run]) -> None:
         if not (tree.exists() and true_tree.exists()):
             print(f"seqlen {r.set} rep{r.rep}: trees missing, not scored")
             continue
-        true_score = args.results_dir / "seqlen" / r.set / str(r.n) / f"rep{r.rep}.true.score.json"
+        true_score = prefix.parent / f"rep{r.rep}.true.score.json"
         ours, truth = score(
             args,
             alignment,
             [tree, true_tree],
             [Path(f"{prefix}.score.json"), true_score],
         )
-        rf = compare_to_truth(args.vecme, tree, true_tree, args.overwrite)["rf_pct"]
-        record = {"tag": r.set, "rep": r.rep, "L_true": truth, "L_ours": ours}
-        record.update(ours_minus_true_ppm=1e6 * (ours - truth) / truth, rf_ours_pct=rf)
-        lines.append(json.dumps(record))
-    if lines:
-        out = args.results_dir / "seqlen" / "diagnose_10k_sequences.jsonl"
-        out.parent.mkdir(parents=True, exist_ok=True)
-        out.write_text("\n".join(lines) + "\n")
+        add_to_record(
+            args,
+            r,
+            {
+                "bme_length_rescored": {"value": ours, "cap": None},
+                "true_bme_length_rescored": {"value": truth, "cap": None},
+            },
+        )
 
 
 def main() -> None:
@@ -487,7 +528,8 @@ def main() -> None:
     runs = design(args)
     for i, r in enumerate(runs, 1):
         print(f"[{i}/{len(runs)}] {r.experiment} {r.set} {r.n} {r.name}", flush=True)
-        compare(args, r, infer(args, r))
+        if args.overwrite or not record_of(args, r).exists():
+            write_run(args, r, infer(args, r))
     if "representatives" in args.experiments:
         representative_records(args, runs)
     if "seqlen" in args.experiments:

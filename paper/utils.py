@@ -125,13 +125,14 @@ def vecme_record(
     """Builds the record of a vecme search:
     (its report, its host.json, experiment, dataset, replicate, vs_true, extra fields) -> record.
 
-    details keeps the report without its paths.
+    details keeps the rest of the report, its details and other fields side by side, without paths.
     """
     d = report["details"]
     gpus = [x.split(": ", 1)[1] for x in d["devices"] if x.startswith("GPU")]
     workers = [int(x.split()[1]) for x in d["devices"] if x.startswith("CPU: ")]
-    kept = {k: v for k, v in report.items() if k != "command_line"}
-    kept["details"] = d | {"input": {k: v for k, v in d["input"].items() if k != "path"}}
+    moved = ("command_line", "details", "version", "time", "bme_length")  # paths, or in the record
+    kept = {k: v for k, v in report.items() if k not in moved} | d
+    kept["input"] = {k: v for k, v in d["input"].items() if k != "path"}
     return {
         "experiment": experiment,
         "dataset": dataset,
