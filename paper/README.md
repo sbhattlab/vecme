@@ -184,21 +184,21 @@ Every table of the paper (`--tables`; default: all).
 - **Outputs:** `img/fig2/` (Fig. 2 with Figs S1-S4), `img/fig3/` (Fig. 3) and `img/fig4/` (Fig. 4): `<figure>.pdf`,
   `<figure>.svg`, `<figure>.png`
 
-| Figure                                                             | Script                          | Pipeline dependency               | Reads                                       |
-| ------------------------------------------------------------------ | ------------------------------- | --------------------------------- | ------------------------------------------- |
-| 2a: time of every method on the RNASim alignments                  | `fig2a_scaling_time`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                       |
-| 2b: RF error of VecME against FastME, per alignment                | `fig2b_fastme`                  | `run_fastme`                      | `fastme_cases.tsv`                          |
-| 2c: RF error of every method on the random-tree JC alignments      | `fig2c_random_trees`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                       |
-| 2d: RF error on 1,000 and 10,000 sites                             | `fig2d_seqlen_effect`           | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                       |
-| 3a: time against RF error of VecME, MAPLE and CMAPLE, pandemic     | `fig3a_pandemic_speed_accuracy` | `run_benchmarks`, `run_baselines` | `maple.tsv`                                 |
-| 3b: time to the SARS-CoV-2 tree, VecME, CMAPLE and MAPLE           | `fig3b_sarscov2_time`           | `run_viridian`                    | `viridian_time.tsv`                         |
-| 3c: genomes per month by variant; resolution of the tree           | `fig3c_sarscov2_resolution`     | `run_viridian`                    | `viridian_resolution.tsv`                   |
-| 4a: the SILVA 144 tree reduced to major clades: support, depths    | `fig4a_silva_clades`            | `run_silva`                       | `silva_clades.tsv`, `silva_clade_paths.tsv` |
-| 4b: SILVA 144 branches by support class and split size             | `fig4b_silva_support`           | `run_silva`                       | `silva_support.tsv`                         |
-| 4c: mean F1 of the GTDB taxa by rank, four trees                   | `fig4c_gtdb_recovery`           | `run_silva`                       | `silva_gtdb.tsv`                            |
-| 4d: share of each SILVA group placed within Eukaryota, by size     | `fig4d_silva_organelles`        | `run_silva`                       | `silva_organelles.tsv`                      |
-| S1-S3: time, RF error, host and GPU memory of every method         | `figS1_3_scaling`               | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`, `scaling.tsv`        |
-| S4: ROC (a) and branches in the true tree (b) by bootstrap support | `figS4_bootstrap_calibration`   | `run_calibration`                 | `roc.tsv`, `calibration.tsv`                |
+| Figure                                                             | Script                          | Pipeline dependency               | Reads                                                           |
+| ------------------------------------------------------------------ | ------------------------------- | --------------------------------- | --------------------------------------------------------------- |
+| 2a: time of every method on the RNASim alignments                  | `fig2a_scaling_time`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
+| 2b: RF error of VecME against FastME, per alignment                | `fig2b_fastme`                  | `run_fastme`                      | `fastme_cases.tsv`                                              |
+| 2c: RF error of every method on the random-tree JC alignments      | `fig2c_random_trees`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
+| 2d: RF error on 1,000 and 10,000 sites                             | `fig2d_seqlen_effect`           | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
+| 3a: time against RF error of VecME, MAPLE and CMAPLE, pandemic     | `fig3a_pandemic_speed_accuracy` | `run_benchmarks`, `run_baselines` | `maple.tsv`                                                     |
+| 3b: time to the SARS-CoV-2 tree, VecME, CMAPLE and MAPLE           | `fig3b_sarscov2_time`           | `run_viridian`                    | `viridian_time.tsv`                                             |
+| 3c: genomes per month by variant; resolution of the tree           | `fig3c_sarscov2_resolution`     | `run_viridian`                    | `viridian_resolution.tsv`                                       |
+| 4a: the SILVA 144 tree reduced to major clades: support, depths    | `fig4a_silva_clades`            | `run_silva`                       | `silva_clades.tsv`, `silva_clade_paths.tsv`                     |
+| 4b: SILVA 144 branches by support class and split size             | `fig4b_silva_support`           | `run_silva`                       | `silva_support.tsv`                                             |
+| 4c: mean F1 of the GTDB taxa by rank, four trees                   | `fig4c_gtdb_recovery`           | `run_silva`                       | `silva_gtdb.tsv`                                                |
+| 4d: share of each SILVA group placed within Eukaryota, by size     | `fig4d_silva_organelles`        | `run_silva`                       | `silva_organelles.tsv`                                          |
+| S1-S3: time, RF error, host and GPU memory of every method         | `figS1_3_scaling`               | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`, `scaling_host_memory.tsv`, `scaling.tsv` |
+| S4: ROC (a) and branches in the true tree (b) by bootstrap support | `figS4_bootstrap_calibration`   | `run_calibration`                 | `roc.tsv`, `calibration.tsv`                                    |
 
 `figS1_3_scaling` writes one figure per dataset (S1: RNASim, S2: JC10k, S3: random-tree JC), e.g.
 `img/fig2/figS2_scaling.pdf`.

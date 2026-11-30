@@ -11,19 +11,20 @@ are (`leaveout_<name>`, `gtdb_seed1`; `b200_` or `_b200`: runs on a B200 before 
 comparisons with the true tree, scores) are in `data/work/`, under the same paths (not published); a script skips a run
 whose record exists.
 
-| Experiment        | Datasets                               | Programs                                                                              | Written by                        | Read by `make_tables`                                            |
-| ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
-| `scaling`         | `rnasim`, `jc10k`, `jc1k`, `yule10k`   | `vecme`, `dipper`, `fasttree_me`, `fasttree_ml`, `veryfasttree_me`, `veryfasttree_ml` | `run_benchmarks`, `run_baselines` | scaling, comparators, random_tree, scaling_methods, baseline_10k |
-| `random_start`    | `rnasim`, `jc10k`                      | `vecme`, `fasttree_*`, `veryfasttree_*`, `fastme`                                     | `run_benchmarks`, `run_baselines` | baseline_10k                                                     |
-| `seqlen`          | `jc10k`, `jc100k`, `jc1000k`           | `vecme`                                                                               | `run_benchmarks`                  | seqlen                                                           |
-| `representatives` | `rnasim`, `jc10k`                      | `vecme`                                                                               | `run_benchmarks`                  | representative_sensitivity                                       |
-| `round_limit`     | `rnasim`, `jc10k`, `yule10k`           | `vecme`                                                                               | `run_benchmarks`                  |                                                                  |
-| `pandemic`        | `cmaple_<scale>` (CMAPLE's nine sets)  | `vecme`, `cmaple_published`, `maple_published`                                        | `run_benchmarks`, `run_baselines` | maple                                                            |
-| `calibration`     | `rnasim`, `yule10k`, `cmaple_0.0001`   | `vecme`                                                                               | `run_calibration`                 | bootstrap, calibration, pandemic_branches                        |
-| `fastme`          | `jc10k`, `rnasim`, `jc1m`, `rna1m`     | `vecme`, `fastme`                                                                     | `run_fastme`                      | fastme, fastme_cases                                             |
-| `gtr_fit`         | `gtr_gc` (simulated GTR+GC alignments) | `vecme`                                                                               | `run_gtr_fit_recovery`            | gtr_fit                                                          |
-| `silva`           | `silva144`                             | `vecme`, `fasttree_me`, `fasttree_ml`                                                 | `run_silva`                       | silva_support, silva_clades, silva_organelles, silva_gtdb        |
-| `viridian`        | `viridian`                             | `vecme`, `cmaple`, `maple_published`                                                  | `run_viridian`                    | viridian, viridian_time                                          |
+| Experiment        | Datasets                               | Programs                                                                              | Written by                        | Read by `make_tables`                                                                 |
+| ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------- |
+| `scaling`         | `rnasim`, `jc10k`, `jc1k`, `yule10k`   | `vecme`, `dipper`, `fasttree_me`, `fasttree_ml`, `veryfasttree_me`, `veryfasttree_ml` | `run_benchmarks`, `run_baselines` | scaling, comparators, random_tree, scaling_methods, baseline_10k, scaling_host_memory |
+| `scaling_release` | `rnasim`, `jc10k`, `jc1k`, `yule10k`   | `vecme`                                                                               |                                   | scaling_host_memory                                                                   |
+| `random_start`    | `rnasim`, `jc10k`                      | `vecme`, `fasttree_*`, `veryfasttree_*`, `fastme`                                     | `run_benchmarks`, `run_baselines` | baseline_10k                                                                          |
+| `seqlen`          | `jc10k`, `jc100k`, `jc1000k`           | `vecme`                                                                               | `run_benchmarks`                  | seqlen                                                                                |
+| `representatives` | `rnasim`, `jc10k`                      | `vecme`                                                                               | `run_benchmarks`                  | representative_sensitivity                                                            |
+| `round_limit`     | `rnasim`, `jc10k`, `yule10k`           | `vecme`                                                                               | `run_benchmarks`                  |                                                                                       |
+| `pandemic`        | `cmaple_<scale>` (CMAPLE's nine sets)  | `vecme`, `cmaple_published`, `maple_published`                                        | `run_benchmarks`, `run_baselines` | maple                                                                                 |
+| `calibration`     | `rnasim`, `yule10k`, `cmaple_0.0001`   | `vecme`                                                                               | `run_calibration`                 | bootstrap, calibration, pandemic_branches                                             |
+| `fastme`          | `jc10k`, `rnasim`, `jc1m`, `rna1m`     | `vecme`, `fastme`                                                                     | `run_fastme`                      | fastme, fastme_cases                                                                  |
+| `gtr_fit`         | `gtr_gc` (simulated GTR+GC alignments) | `vecme`                                                                               | `run_gtr_fit_recovery`            | gtr_fit                                                                               |
+| `silva`           | `silva144`                             | `vecme`, `fasttree_me`, `fasttree_ml`                                                 | `run_silva`                       | silva_support, silva_clades, silva_organelles, silva_gtdb                             |
+| `viridian`        | `viridian`                             | `vecme`, `cmaple`, `maple_published`                                                  | `run_viridian`                    | viridian, viridian_time                                                               |
 
 `<program>_published`: results taken as published (trees, times), not run here.
 
@@ -75,6 +76,9 @@ GPU-memory sampler and the scoring against the true tree. vecme versions are giv
   - `fasttree_*`, `veryfasttree_*`: FastTree 2.2.0 (double precision) and VeryFastTree (version not recorded), 64
     threads on one node of a CPU cluster (CPU model not recorded), up to 100,000 sequences; wall time and memory from
     GNU time.
+- `scaling_release`: `vecme`: vecme 0.1.0 on one NVIDIA B200 with 12 CPU threads, 30 November 2026, on the FASTA files
+  DIPPER read, one run per size (`rep0`); whole run timed from outside; no trees kept. Figs S1c-S3c take VecME's host
+  memory from these runs, as vecme reads the FASTA itself (the runs before 0.1.0 read a packed file).
 - `random_start`: `vecme`: the B200 runs above, from a random start tree (10,000 sequences); FastTree, VeryFastTree and
   FastME (version not recorded) from one random start tree (every edge 0.05 long), as above.
 - `seqlen`: vecme 0.1.0 on the workstation's GPU, 24 November 2026. Table S9 takes the RF distance and the length
