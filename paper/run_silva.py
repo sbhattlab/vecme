@@ -690,9 +690,18 @@ def biology(tree: dict, taxonomy: dict[str, str], alpha: float) -> dict:
     return record
 
 
-# Domain arrangements: masks of each distinct sequence,
-# set before the worker processes start (they inherit them)
+# Domain arrangements: masks of each distinct sequence, set by records() in this process and by
+# set_codes() in each worker process of domains()
 CODES: dict[str, int] = {}
+
+
+def set_codes(codes: dict[str, int]) -> None:
+    """Sets the domain codes in a worker process (the pool's initializer): codes -> None.
+
+    Workers started by forkserver or spawn, the default from Python 3.14, do not inherit CODES.
+    """
+    CODES.clear()
+    CODES.update(codes)
 
 
 def domain_codes(taxonomy: dict[str, str], names: list[str]) -> dict[str, int]:
@@ -762,7 +771,7 @@ def replicate_distances(path: Path) -> dict[str, float]:
 def domains(reference: dict, boot: list[Path], workers: int) -> dict:
     """Records the domains' arrangement in the tree and each bootstrap tree:
     (tree, bootstrap trees) -> record."""
-    with Pool(workers) as pool:
+    with Pool(workers, initializer=set_codes, initargs=(dict(CODES),)) as pool:
         bootstrap = pool.map(replicate_distances, boot)
     ref = domain_distances(reference)
     counted = []
