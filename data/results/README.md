@@ -85,9 +85,10 @@ GPU-memory sampler and the scoring against the true tree. vecme versions are giv
 - `calibration`: vecme 0.1.0 on the workstation (GPU or CPU, as each record gives), 24 to 26 November 2026, builds of
   several commits; reports of the bootstrap and repeat runs give no devices or memory.
 - `fastme`: vecme 0.1.0 on the workstation's GPU with 12 CPU threads, one run at a time; FastME 2.1.6.3 on one CPU
-  thread of the workstation, 16 cases at once; 26 to 30 November 2026. `rep<r>_b200.json`: the same case with VecME
-  before 0.1.0 on one NVIDIA B200 (27 November 2026), of which Table S3 takes VecME's times; its FastME times come from
-  another machine and are not used.
+  thread of the workstation, 16 cases at once; 26 to 30 November 2026. `rep<r>_b200.json`: VecME's runs of the same case
+  (own and random start) with vecme 0.1.0 on one NVIDIA B200 with 12 CPU threads, 30 November 2026. Table S3 gives
+  VecME's whole-run times (`solver.wall_s`: vecme's own clock, reading the input to the tree written) and FastME's over
+  all its runs.
 - `gtr_fit`: VecME's GTR+GC fit on an NVIDIA RTX A6000 (version not recorded).
 - `silva`: before 0.1.0, one NVIDIA B200 per run: the reference tree and 100 bootstrap replicates, as summaries (support
   quantiles, biology, GTDB scores); FastTree's trees of the GTDB subset (machine and version not recorded).
