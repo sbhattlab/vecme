@@ -113,7 +113,7 @@ def main() -> None:
             fo.write(f">{name}\n{seq}\n")
     step("paper.run_silva", "--steps", "distinct", "tree", "replicates", "supports", "--alignment",
          str(work / "silva.fa"), "--bootstrap", "2", "--max-sites", "500", "--min-sites", "300",
-         *cpu, "--results-dir", str(results))  # fmt: skip
+         *cpu, "--results-dir", str(results), "--work-dir", str(work / "work"))  # fmt: skip
     step("paper.run_viridian", "--help")
     step(
         "paper.make_tables",
