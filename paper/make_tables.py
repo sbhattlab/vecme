@@ -1251,8 +1251,6 @@ def table_fastme(results: Path) -> Outputs:
                     "rank": (rank, order.index(r["tag"]), r["n"]),
                     "length": ppm * x["rel_diff"],
                     "shorter": 100 * (x["L"] <= x["L_fastme"] * (1 + 1e-12)),
-                    "rf_fastme": x["rf_truth_fastme"],
-                    "rf_ours": x["rf_truth"],
                     "spr": ppm * max(0.0, x["spr"]["rel_gain"]),
                     "time_fastme": x["fastme_wall_s"],
                     "time_ours": x["solver"]["wall_s"],
@@ -1265,10 +1263,6 @@ def table_fastme(results: Path) -> Outputs:
             "Length diff. (ppm)": ("length", every("mean")),
             "Length SD": ("length", every("std")),
             "Ours ≤ FastME (%)": ("shorter", every("mean")),
-            "Normalised RF distance, FastME (%)": ("rf_fastme", every("mean")),
-            "Normalised RF distance, FastME SD": ("rf_fastme", every("std")),
-            "Normalised RF distance, ours (%)": ("rf_ours", every("mean")),
-            "Normalised RF distance, ours SD": ("rf_ours", every("std")),
             "SPR gain (ppm)": ("spr", every("mean")),
             "SPR gain SD": ("spr", every("std")),
             "Time FastME (s)": ("time_fastme", every("mean")),
@@ -1278,7 +1272,7 @@ def table_fastme(results: Path) -> Outputs:
         }
     )
     decimals = {"Length diff. (ppm)": 1, "Length SD": 1, "Ours ≤ FastME (%)": 0}
-    decimals |= dict.fromkeys(table.columns[7:13], 2)
+    decimals |= {"SPR gain (ppm)": 2, "SPR gain SD": 2}
     decimals |= {"Time FastME (s)": 0, "Time FastME SD": 0, "Time ours (s)": 2, "Time ours SD": 2}
     return {"tableS3_fastme.md": rounded(table, decimals)}
 
