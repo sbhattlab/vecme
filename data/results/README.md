@@ -6,9 +6,10 @@ The run records and trees of the paper's scripts, read by `paper/make_tables.py`
 number of sequences; the real datasets (`silva144`, `viridian`) have no `<n>` level. `<run>` is `rep<r>` (a dataset
 replicate) or `rep<r>_seed<s>` (and a seed), plus `_cap<P>`, `_rounds<k>` or `_boot<rrr>` (a bootstrap replicate) where
 the experiment varies them; on the real datasets, `seed<s>` and `seed<s>_boot<rrr>`, and a few runs named for what they
-are (`leaveout_<name>`, `gtdb_seed1`, `b200_gpus8`). Files that sum up several runs (summaries, per-branch tables) sit
-next to the runs they cover. The programs' own outputs (vecme's reports and logs, comparisons with the true tree,
-scores) are in `data/work/`, under the same paths (not published); a script skips a run whose record exists.
+are (`leaveout_<name>`, `gtdb_seed1`; `b200_` or `_b200`: runs on a B200 before 0.1.0). Files that sum up several runs
+(summaries, per-branch tables) sit next to the runs they cover. The programs' own outputs (vecme's reports and logs,
+comparisons with the true tree, scores) are in `data/work/`, under the same paths (not published); a script skips a run
+whose record exists.
 
 | Experiment        | Datasets                               | Programs                                                                              | Written by                        | Read by `make_tables`                                            |
 | ----------------- | -------------------------------------- | ------------------------------------------------------------------------------------- | --------------------------------- | ---------------------------------------------------------------- |
@@ -77,11 +78,15 @@ the commit of the build; `-dirty` marks a build with local changes.
 - `calibration`: vecme 0.1.0 on the workstation (GPU or CPU, as each record gives), 24 to 26 November 2026, builds of
   several commits; reports of the bootstrap and repeat runs give no devices or memory.
 - `fastme`: vecme 0.1.0 on the workstation's GPU with 12 CPU threads, one run at a time; FastME 2.1.6.3 on one CPU
-  thread of the workstation, 16 cases at once; 26 to 30 November 2026.
+  thread of the workstation, 16 cases at once; 26 to 30 November 2026. `rep<r>_b200.json`: the same case with VecME
+  before 0.1.0 on one NVIDIA B200 (27 November 2026), of which Table S3 takes VecME's times; its FastME times come from
+  another machine and are not used.
 - `gtr_fit`: VecME's GTR+GC fit on an NVIDIA RTX A6000 (version not recorded).
 - `silva`: before 0.1.0, one NVIDIA B200 per run: the reference tree and 100 bootstrap replicates, as summaries (support
   quantiles, biology, GTDB scores); FastTree's trees of the GTDB subset (machine and version not recorded).
 - `viridian`: `vecme/seed1`: vecme 0.1.0 on the workstation's GPU, 29 November 2026; `vecme/b200_gpus1`, `b200_gpus8`:
   before 0.1.0, on one and on eight NVIDIA B200, 24 and 25 November 2026; `cmaple`: CMAPLE 2.0.0 with 12 threads on the
-  workstation while other jobs ran (its time is an upper bound); `maple_published`: MAPLE's tree as published. The
-  supports in `vecme/summary.json` come from runs before 0.1.0 on one GPU per run.
+  workstation while other jobs ran (its time is an upper bound); `maple_published`: MAPLE's tree as published.
+  `vecme/b200_seed1` (the tree), `b200_seed1_boot<rrr>` (100 bootstrap replicates), `b200_seed2` to `b200_seed9` (repeat
+  searches): before 0.1.0, one NVIDIA B200 per run, records without trees; `summary.json`, `lineages.tsv` and
+  `resolution_by_month.tsv` sum them up.

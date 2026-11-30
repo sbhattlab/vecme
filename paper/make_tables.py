@@ -175,6 +175,10 @@ Outputs = dict[str, pd.DataFrame | list[dict] | str]
 RUN = re.compile(r"rep(\d+)(?:_seed(\d+))?(?:_cap(\d+))?")
 
 
+# A FastME case record's name
+CASE = re.compile(r"rep\d+")
+
+
 class MissingResults(Exception):
     """A table's results are not there (yet), or not all of them."""
 
@@ -1131,7 +1135,8 @@ def table_representatives(results: Path) -> Outputs:
 def fastme_cases(results: Path) -> list[dict]:
     """Reads the FastME comparison's case records: results -> one record per case,
     ordered by set, size and replicate."""
-    paths = sorted((results / "fastme").glob("*/*/rep*.json"))
+    # rep<r>.json; rep<r>_b200.json holds the same case's runs on one B200
+    paths = sorted(p for p in (results / "fastme").glob("*/*/rep*.json") if CASE.fullmatch(p.stem))
     if not paths:
         raise MissingResults(f"{results}/fastme/<set>/<n>/rep<r>.json")
     records = [json.loads(p.read_text()) for p in paths]
