@@ -1221,6 +1221,7 @@ def table_fastme(results: Path) -> Outputs:
 
     Per start tree, dataset and size: mean times, the replicates in which our tree is at least as
     short, and the mean relative length difference and SPR gain, both in units of 10^-6.
+    Our times also on one B200 GPU, from imported records of the same cases (fastme_b200/).
     """
     rows = pd.read_json(results / "fastme" / "cases.jsonl", lines=True, precise_float=True).to_dict(
         "records"
@@ -1252,12 +1253,30 @@ def table_fastme(results: Path) -> Outputs:
         raise MissingResults(
             f"fastme/cases.jsonl: no fastme_total_s for {untimed[0]} and {len(untimed) - 1} more"
         )
+    # Our runs of the same cases on one B200 GPU: (arm, set, size, replicate) -> solver entry
+    b200_path = results / "fastme_b200" / "cases.jsonl"
+    if not b200_path.exists():
+        raise MissingResults(str(b200_path))
+    b200 = {
+        (arm, r["tag"], r["n"], r["rep"]): r[arm]["solver"]
+        for r in pd.read_json(b200_path, lines=True, precise_float=True).to_dict("records")
+        for arm, _ in arms
+        if isinstance(r.get(arm), dict)
+    }
+    if absent := [
+        f"{r['tag']} {r['n']:,} rep {r['rep']} ({arm})"
+        for r in rows
+        for arm, _ in arms
+        if expected(arm, r["n"]) and (arm, r["tag"], r["n"], r["rep"]) not in b200
+    ]:
+        raise MissingResults(f"fastme_b200/cases.jsonl: no run for {'; '.join(absent)}")
     cases = []
     for rank, (arm, start) in enumerate(arms):
         for r in rows:
             if not expected(arm, r["n"]):
                 continue
             x = r[arm]
+            other = b200[(arm, r["tag"], r["n"], r["rep"])]
             cases.append(
                 {
                     "Start tree": start,
@@ -1267,6 +1286,8 @@ def table_fastme(results: Path) -> Outputs:
                     "time_fastme": x["fastme_total_s"],
                     "time_ours": x["solver"]["wall_s"],
                     "gpu": short_gpu(x["solver"]["gpu_name"]),
+                    "time_b200": other["wall_s"],
+                    "gpu_b200": short_gpu(other["gpu_name"]),
                     "shorter": x["L"] <= x["L_fastme"] * (1 + 1e-12),
                     "length": per_million * x["rel_diff"],
                     "spr": per_million * max(0.0, x["spr"]["rel_gain"]),
@@ -1274,16 +1295,19 @@ def table_fastme(results: Path) -> Outputs:
             )
     cases = pd.DataFrame(cases).sort_values("rank", kind="stable")
     ours = f"VecME time, {one(set(cases['gpu']), 'GPU models')} (s)"
+    ours_b200 = f"VecME time, {one(set(cases['gpu_b200']), 'GPU models')} (s)"
     table = cases.groupby(["Start tree", "Dataset", "N"], sort=False, as_index=False).agg(
         **{
             "FastME time (s)": ("time_fastme", every("mean")),
             ours: ("time_ours", every("mean")),
+            ours_b200: ("time_b200", every("mean")),
             "VecME ≤ FastME": ("shorter", lambda s: f"{int(s.sum())}/{len(s)}"),
             "Length diff. (×10⁻⁶)": ("length", every("mean")),
             "SPR gain (×10⁻⁶)": ("spr", every("mean")),
         }
     )
-    decimals = {"FastME time (s)": 1, ours: 2, "Length diff. (×10⁻⁶)": 2, "SPR gain (×10⁻⁶)": 2}
+    decimals = {"FastME time (s)": 1, ours: 2, ours_b200: 2}
+    decimals |= {"Length diff. (×10⁻⁶)": 2, "SPR gain (×10⁻⁶)": 2}
     return {"tableS3_fastme.md": rounded(table, decimals)}
 
 
