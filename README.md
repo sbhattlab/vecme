@@ -120,10 +120,10 @@ If you use VecME, please cite:
 
 ```bibtex
 @article{bhatt2026vecme,
-  title   = {VecME: phylogenetic inference with uncertainty for millions of sequences},
+  title   = {Minimum-evolution tree search for millions of sequences using {VecME}},
   author  = {Bhatt, Samir and Scheidwasser, Neil and Penn, Matthew J. and Andersen, Frederik M. and
              Ferguson, Neil M. and Donnelly, Christl A. and Kraemer, Moritz U. G. and Suchard, Marc A. and
-             Aarestrup, Frank M. and Khurana, Mark P. and Zhu, Harrison B. H. and Duch{\^e}ne, David A.},
+             Aarestrup, Frank M. and Zhu, Harrison B. H. and Khurana, Mark P. and Duch{\^e}ne, David A.},
   year    = {2026},
   note    = {Under review}
 }
