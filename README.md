@@ -1,5 +1,7 @@
 # VecME
 
+Repository for _Minimum-evolution tree search for millions of sequences using VecME_, Under review, 2026.
+
 VecME infers phylogenetic trees from aligned DNA sequences by balanced minimum evolution (BME), for up to millions of
 sequences. Trees are encoded as Phylo2Vec integer vectors: every single-integer rearrangement of a window of the tree is
 scored in one pass, and a multi-scale search over windows of condensed subtrees, from local ones to the whole tree, runs
@@ -31,6 +33,8 @@ Otherwise, build it from source.
 ### From source
 
 #### Prerequisites
+
+All code was developed and tested on Ubuntu 24.04 (linux-64) with GCC 13 and CUDA 12+ (used version: 13.2).
 
 - Linux on x86-64 (other systems: issue [#14](https://github.com/sbhattlab/vecme/issues/14))
 - a C and C++17 compiler with OpenMP (e.g. GCC)
@@ -112,7 +116,21 @@ each option ([docs/usage.md](docs/usage.md)), the models ([docs/models.md](docs/
 ## Reproducing the paper
 
 The paper's analyses are scripts run through pixi tasks: [paper/README.md](paper/README.md) lists them in the order they
-run, and [data/README.md](data/README.md) the data they download and write.
+run, and [data/README.md](data/README.md) the data they download and write. The pipeline runs in eleven stages:
+
+1. **Download** — RNASim, SILVA 144, CMAPLE's supplementary data and the Viridian SARS-CoV-2 genomes (`download_data`)
+2. **Simulation** — RNASim subsets and JC69 alignments, from 1,000 to 10^7 sequences (`simulate_data`)
+3. **Benchmarks** — vecme on the simulated sets, scored against their true trees (`run_benchmarks`)
+4. **Comparison programs** — FastTree, VeryFastTree, FastME, DIPPER, MAPLE and CMAPLE (`run_baselines`)
+5. **FastME comparison** — vecme and FastME on the same JC69 distance matrix (`run_fastme`)
+6. **Bootstrap calibration** — supports from bootstrap replicates and repeat searches, against the true tree
+   (`run_calibration`)
+7. **GTR+GC fit recovery** — vecme's GTR+GC fit on alignments simulated under GTR with gamma rates
+   (`run_gtr_fit_recovery`)
+8. **SILVA 144** — the tree of SILVA's distinct sequences, its bootstrap and its GTDB scores (`run_silva`)
+9. **SARS-CoV-2 genomes** — the tree of the Viridian genomes, its bootstrap and repeat searches (`run_viridian`)
+10. **Tables** — every table of the paper and the figures' data (`make_tables`)
+11. **Figures** — Figs 2-4 and S1-S4 (`plots/`)
 
 ## Citation
 
