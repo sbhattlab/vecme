@@ -383,8 +383,12 @@ def method_pages(args: Namespace) -> None:
     """Draws Figs S1-S3, one page per dataset:
     runtime, normalised RF distance, host and GPU memory of every method over the number of
     sequences; on the expanded datasets (S1, S2), VecME's error on the inherited splits too:
-    args -> img_dir/<folder>/figS<N>_scaling.{pdf,svg,png}."""
+    args -> img_dir/<folder>/figS<N>_scaling.{pdf,svg,png}.
+
+    Host memory comes from scaling_host_memory: VecME's released program, which reads the FASTA
+    itself."""
     rows = read_tsv(args.tables_dir, "scaling_methods")
+    host_rows = read_tsv(args.tables_dir, "scaling_host_memory")
     for dataset, figure in SCALING_FIGURES.items():
         fig, axes = plt.subplots(2, 2, figsize=SCALING_PAGE, sharex=True)
         fig.subplots_adjust(left=0.09, right=0.985, top=0.87, bottom=0.09, hspace=0.12, wspace=0.27)
@@ -392,7 +396,7 @@ def method_pages(args: Namespace) -> None:
         for ax, letter, panel in zip(axes.flat, "abcd", PANELS):
             field, scale, ylabel = PANELS[panel]
             ax.text(-0.2, 1.0, letter, transform=ax.transAxes, fontweight="bold", va="bottom")
-            stats = method_stats(rows, dataset, field, scale)
+            stats = method_stats(host_rows if panel == "host" else rows, dataset, field, scale)
             if not stats:
                 raise SystemExit(f"no {field} data for {dataset}: {figure}{letter} would be empty")
             step = EXPANDED_FROM if panel == "rf" and dataset in EXPANDED_DATASETS else None

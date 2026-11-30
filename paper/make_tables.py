@@ -21,8 +21,8 @@ Outputs: data/tables/tableS<N>_<name>.md, numbered as in the supplement:
          S7 comparators, S8 baseline_10k, S9 seqlen, S10 random_tree, S11 viridian_support,
          S12 viridian_variants, S13 viridian_thresholds, S14 silva_support, S15 silva_gtdb;
          data/tables/<data>.tsv, the figures' data: scaling, maple, calibration, roc,
-         silva_support, silva_gtdb, scaling_methods, fastme_cases, silva_clades, silva_clade_paths,
-         silva_organelles, viridian_substitutions, viridian_resolution,
+         silva_support, silva_gtdb, scaling_methods, scaling_host_memory, fastme_cases, silva_clades,
+         silva_clade_paths, silva_organelles, viridian_substitutions, viridian_resolution,
          viridian_time, pandemic_branches
 
     pixi run -e paper python -m paper.make_tables
@@ -118,7 +118,8 @@ CALIBRATION_SETS = (
     ),
 )
 # Fig. 3b: the time to a tree of the Viridian genomes. Ours: the tree step of run_viridian.py, and
-# runs on one and eight B200 GPUs recorded in B200_VIRIDIAN (the benchmark harness before vecme 0.1.0);
+# runs on one and eight B200 GPUs recorded in B200_VIRIDIAN (one: vecme 0.1.0, timed from
+# outside; eight: the benchmark harness before vecme 0.1.0);
 # CMAPLE: one run of version 2.0.0 on the same alignment, its threads and wall time recorded in
 # CMAPLE_VIRIDIAN; MAPLE: as reported, "around 10 days" on 14 cores of an Intel Xeon Gold 6252
 # (De Maio et al. 2025, Nature, doi:10.1038/s41586-025-09567-x)
@@ -870,6 +871,21 @@ def table_scaling_methods(results: Path) -> Outputs:
     return {"scaling_methods.tsv": runs}
 
 
+def table_scaling_host_memory(results: Path) -> Outputs:
+    """Collects Figs S1c-S3c's data: the peak host memory of every method's runs on the simulated
+    sets, VecME's from the released program (scaling_release, one run per size), which reads the
+    FASTA itself; the runs before 0.1.0 read a file packed beforehand by another program:
+    results -> {scaling_host_memory.tsv}."""
+    others = our_runs(results, "scaling", None)
+    others = others[others["program"] != "vecme"]
+    ours = our_runs(results, "scaling_release")
+    expected = {(s, n) for s, sizes in SET_SIZES.items() for n in sizes}
+    if missing := sorted(expected - set(zip(ours["set"], ours["n"]))):
+        raise MissingResults(f"scaling_host_memory: no scaling_release run of {missing}")
+    runs = pd.concat([others, ours]).rename(columns={"set": "dataset", "source_path": "source"})
+    return {"scaling_host_memory.tsv": runs[["dataset", "method", "n", "host_memory_mb", "source"]]}
+
+
 def table_silva_support(results: Path) -> Outputs:
     """Builds Table S14 (silva_support) and Fig. 4b's data:
     results -> {tableS14_silva_support.md, silva_support.tsv}."""
@@ -1516,6 +1532,7 @@ TABLES = {
     "baseline_10k": table_baseline_10k,
     "comparators": table_comparators,
     "scaling_methods": table_scaling_methods,
+    "scaling_host_memory": table_scaling_host_memory,
     "silva_support": table_silva_support,
     "silva_clades": table_silva_clades,
     "silva_organelles": table_silva_organelles,
