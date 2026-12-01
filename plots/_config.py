@@ -93,3 +93,8 @@ VARIANT_GROUPS: Final = (
 
 # Fig. 3a: the pandemic programs, as named in maple.tsv, and their key in SPEC
 PANDEMIC: Final = [("MAPLE", "MAPLE"), ("CMAPLE", "CMAPLE"), ("VecME", "P2V")]
+
+# Figs 4e,f: one row of panels 71 mm high (as 4c, d) whose axes share their bottom and top, in mm
+# from the panel's bottom edge, so that they line up side by side
+FIG4EF_HEIGHT: Final = 71
+FIG4EF_AXES_Y: Final = (17, 66)
