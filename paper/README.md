@@ -190,7 +190,7 @@ Every table of the paper (`--tables`; default: all).
 | 2b: RF error of VecME against FastME, per alignment                | `fig2b_fastme`                  | `run_fastme`                      | `fastme_cases.tsv`                                              |
 | 2c: RF error of every method on the random-tree JC alignments      | `fig2c_random_trees`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
 | 2d: RF error on 1,000 and 10,000 sites                             | `fig2d_seqlen_effect`           | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
-| 3a: time against RF error of VecME, MAPLE and CMAPLE, pandemic     | `fig3a_pandemic_speed_accuracy` | `run_benchmarks`, `run_baselines` | `maple.tsv`                                                     |
+| 3a: time and RF error of VecME, CMAPLE and MAPLE, pandemic         | `fig3a_pandemic_speed_accuracy` | `run_benchmarks`, `run_baselines` | `maple.tsv`                                                     |
 | 3b: time to the SARS-CoV-2 tree, VecME, CMAPLE and MAPLE           | `fig3b_sarscov2_time`           | `run_viridian`                    | `viridian_time.tsv`                                             |
 | 3c: genomes per month by variant; resolution of the tree           | `fig3c_sarscov2_resolution`     | `run_viridian`                    | `viridian_resolution.tsv`                                       |
 | 4a: the SILVA 144 tree reduced to major clades: support, depths    | `fig4a_silva_clades`            | `run_silva`                       | `silva_clades.tsv`, `silva_clade_paths.tsv`                     |
