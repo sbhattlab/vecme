@@ -52,6 +52,7 @@ from typing import NamedTuple
 
 from paper._config import BME_SCORES, DEFAULT_DATASETS_DIR, EVAL_CMAPLE_RF
 from paper.utils import (
+    RESOLVED_COUNTED_BY,
     branch_table,
     compare_to_truth,
     counts_from_supports,
@@ -78,8 +79,6 @@ EXPANDED_SETS = (
 )  # from 10^6 sequences: clades grown from the 10^5-sequence alignment
 EXPANDED_FROM = 1_000_000
 BACKBONE_COUNTED_BY = "vecme --supports of the true tree over the run's tree"
-# eval_cmaple_rf: the true branches of at least one expected substitution
-RESOLVED_COUNTED_BY = "eval_cmaple_rf, true branches of >= 1 expected substitution"
 BACKBONE_N = 100_000  # sequences of the alignment that the expanded ones grow from
 CAPS = (16, 32, 64, 128, 256)
 REFERENCE_CAP = 64  # the default cap, which the others are compared with

@@ -82,7 +82,7 @@ METHODS = {
     "fasttree_ml": "FastTree-ML",
     "veryfasttree_ml": "VFT-ML",
     "fastme": "FastME",
-    "cmaple_published": "CMAPLE",
+    "cmaple": "CMAPLE",
     "maple_published": "MAPLE",
 }
 REFERENCE_CAP = 64  # the cap on representatives the others are compared with (Table S1)
@@ -546,7 +546,7 @@ def table_maple(results: Path) -> Outputs:
         case = runs[(runs["branch_length"] == length) & (runs["n"] == n)]
         for name, program in (
             ("VecME", "vecme"),
-            ("CMAPLE", "cmaple_published"),
+            ("CMAPLE", "cmaple"),
             ("MAPLE", "maple_published"),
         ):
             mine = case[case["program"] == program]
@@ -555,7 +555,7 @@ def table_maple(results: Path) -> Outputs:
                     f"{results}/pandemic/{case['set'].iloc[0]}/{program}/{n}: {len(mine)} runs"
                 )
             r = mine.iloc[0]
-            ours = program == "vecme"
+            ours, archived = program == "vecme", program == "maple_published"
             rows.append(
                 {
                     "n": n,
@@ -566,7 +566,7 @@ def table_maple(results: Path) -> Outputs:
                     "resolved_rf_pct": r["resolved_rf_pct"],
                     "gpu_count": r["gpu_count"],
                     # whole numbers: the other programs' blanks make their columns floats
-                    "cpu_threads": int(r["cpu_threads"]) if ours else "",
+                    "cpu_threads": "" if archived else int(r["cpu_threads"]),
                     "host_memory_mb": r["host_memory_mb"],
                     "gpu_model": r["gpu_model"] if ours else "",
                     "representative_cap": int(r["cap"]) if ours else "",
@@ -576,7 +576,7 @@ def table_maple(results: Path) -> Outputs:
                     "timing_scope": r["timing_scope"],
                     "hardware_note": (
                         ""
-                        if ours
+                        if not archived
                         else "archived CPU benchmark; CPU model/thread allocation not established "
                         "locally"
                     ),

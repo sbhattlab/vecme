@@ -47,6 +47,8 @@ RECORD_FIELDS = (
     "details",
 )
 START_TREES = ("own", "sample", "random")
+# eval_cmaple_rf: the true branches of at least one expected substitution (vs_true_resolved)
+RESOLVED_COUNTED_BY = "eval_cmaple_rf, true branches of >= 1 expected substitution"
 
 
 def run_folder(

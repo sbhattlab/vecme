@@ -24,3 +24,4 @@ REATTACH_LEFT_OUT: Final = f"{DEFAULT_BUILD_DIR}/reattach_left_out"
 FASTME: Final = "fastme"  # comparison programs, from the paper environment
 FASTTREE: Final = "FastTreeMP"  # FastTree with OpenMP
 VERYFASTTREE: Final = "VeryFastTree"
+CMAPLE: Final = "cmaple"

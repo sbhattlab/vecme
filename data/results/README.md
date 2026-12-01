@@ -16,7 +16,7 @@ next to the runs they cover.
 | `seqlen`          | `jc10k`, `jc100k`, `jc1000k`           | `vecme`                                                                               | `run_benchmarks`                  | seqlen                                                                                |
 | `representatives` | `rnasim`, `jc10k`                      | `vecme`                                                                               | `run_benchmarks`                  | representative_sensitivity                                                            |
 | `round_limit`     | `rnasim`, `jc10k`, `yule10k`           | `vecme`                                                                               | `run_benchmarks`                  |                                                                                       |
-| `pandemic`        | `cmaple_<scale>` (CMAPLE's nine sets)  | `vecme`, `cmaple_published`, `maple_published`                                        | `run_benchmarks`, `run_baselines` | maple                                                                                 |
+| `pandemic`        | `cmaple_<scale>` (CMAPLE's nine sets)  | `vecme`, `cmaple`, `maple_published`                                                  | `run_benchmarks`, `run_baselines` | maple                                                                                 |
 | `calibration`     | `rnasim`, `yule10k`, `cmaple_0.0001`   | `vecme`                                                                               | `run_calibration`                 | bootstrap, calibration, pandemic_branches                                             |
 | `fastme`          | `jc10k`, `rnasim`, `jc1m`, `rna1m`     | `vecme`, `fastme`                                                                     | `run_fastme`                      | fastme, fastme_cases                                                                  |
 | `gtr_fit`         | `gtr_gc` (simulated GTR+GC alignments) | `vecme`                                                                               | `run_gtr_fit_recovery`            | gtr_fit                                                                               |
@@ -63,8 +63,8 @@ says which.
   one (every edge 0.05 long).
 - `representatives`: records without trees; caps of 16 to 256 representatives and a second cap-64 run with another seed;
   lengths rescored exactly at 10,000 sequences and with a cap of 1,024 above.
-- `pandemic`: `cmaple_published`, `maple_published`: CMAPLE's and MAPLE's trees and times from CMAPLE's supplementary
-  data (see `datasets/`), scored here; the hardware is not stated there.
+- `pandemic`: `cmaple`: one run of CMAPLE 2.0.0 per set on 12 threads (`rep0_seed1`); `maple_published`: MAPLE's trees
+  and times from CMAPLE's supplementary data (see `datasets/`), scored here; the hardware is not stated there.
 - `fastme`: `rep<r>_b200.json`: the same case with VecME on one NVIDIA B200, the source of VecME's times in Table S3.
 - `silva`: VecME's reference tree, `vecme/b200_reference.nwk` (9,183,096 leaves: every SILVA sequence, identical copies
   included, named by number; `b200_reference_leaves.tsv` gives each leaf's SILVA accession), summaries of its 100
