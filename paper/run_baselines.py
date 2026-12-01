@@ -8,13 +8,16 @@ Each family of runs, as the paper made them:
   random_start  the same programs and FastME (BME SPR, its own JC69 distances)
                 from one random start tree (experiment random_start)
   dipper        DIPPER on one GPU: -i m -o t -d 2 --force-binary; 12 threads (experiment scaling)
-  maple         MAPLE and CMAPLE: their published trees and logs (CMAPLE benchmark sets)
+  cmaple        CMAPLE on the CMAPLE benchmark sets: default search and model, --seed 1;
+                12 threads (experiment pandemic)
+  maple         MAPLE: its published trees and logs (CMAPLE benchmark sets)
                 scored against the truth (experiment pandemic)
 Every tree is scored against the true tree by eval_cmaple_rf (true splits missed, all splits).
 
 Inputs:  data/datasets/<set>/<n>/rep<r>.fa, rep<r>.true.nwk (simulate_data.py);
          MAPLE and CMAPLE: data/datasets/cmaple/simulated/ (download_data.py)
-Options: --run FAMILY..., --sets, --sizes, --replicates, --threads, --gpu, --dipper, --overwrite,
+Options: --run FAMILY..., --sets, --sizes, --replicates, --threads, --gpu, --dipper, --cmaple,
+         --overwrite,
          paths
 Flow:    each family x set x size x replicate
            |
@@ -25,7 +28,7 @@ Flow:    each family x set x size x replicate
          eval_cmaple_rf against the true tree -> the run's record and tree (data/results/README.md)
 Outputs: data/results/<experiment>/<set>/<program>/<n>/rep<r>.{json,nwk}: each run's record and tree
            programs: fasttree_me, fasttree_ml, veryfasttree_me, veryfasttree_ml, fastme, dipper;
-           maple: cmaple_published, maple_published
+           cmaple: cmaple (rep0_seed1); maple: maple_published
          data/work/<experiment>/<set>/<program>/<n>/: the programs' trees and inputs;
            random_start/<set>/random_tree/<n>/rep<r>.nwk: the random start tree (vecme)
 
@@ -40,8 +43,16 @@ import subprocess
 from argparse import Namespace
 from pathlib import Path
 
-from paper._config import DEFAULT_DATASETS_DIR, EVAL_CMAPLE_RF, FASTME, FASTTREE, VERYFASTTREE
+from paper._config import (
+    CMAPLE,
+    DEFAULT_DATASETS_DIR,
+    EVAL_CMAPLE_RF,
+    FASTME,
+    FASTTREE,
+    VERYFASTTREE,
+)
 from paper.utils import (
+    RESOLVED_COUNTED_BY,
     cpu_model,
     link_tree,
     parse_common_args,
@@ -68,12 +79,15 @@ GRIDS = {
 REPLICATES = 5  # up to 100,000 sequences; one above
 THREADS = 64  # CPU programs, as recorded
 DIPPER_THREADS = 12  # DIPPER: the CPU threads of every vecme run of the paper
-FAMILIES = ("default", "random_start", "dipper", "maple")
+CMAPLE_THREADS = 12  # CMAPLE: as many as DIPPER
+CMAPLE_SEED = 1
+FAMILIES = ("default", "random_start", "dipper", "cmaple", "maple")
 # The experiment whose folders each family writes
 EXPERIMENTS = {
     "default": "scaling",
     "random_start": "random_start",
     "dipper": "scaling",
+    "cmaple": "pandemic",
     "maple": "pandemic",
 }
 DEFAULT_METHODS = ("FastTree-ML", "VeryFastTree-ML", "FastTree-ME", "VeryFastTree-ME")
@@ -97,6 +111,7 @@ MAPLE_SIZES = ("100K", "200K", "500K")
 MAPLE_BRANCH_LENGTHS = ("0.00005", "0.0001", "0.00015")
 MAPLE_SITES = 30000
 MAPLE_RUN = "rep0"  # one alignment per set
+CMAPLE_RUN = f"rep0_seed{CMAPLE_SEED}"
 
 
 # ---- Runs ----------------------------------------------------------------------------------------
@@ -135,6 +150,15 @@ def true_counts(scores: dict) -> dict:
     missed = scores["n_true_splits"] - scores["common_all"]
     counts = split_counts(scores["n_true_splits"], missed, "eval_cmaple_rf")
     return counts | {"missed_pct": scores["rf_all_pct"]}
+
+
+def resolved_counts(scores: dict) -> dict:
+    """Reduces eval_cmaple_rf's record to the true splits of at least one expected substitution
+    missed: record -> vs_true_resolved of the run record (the percentage as eval_cmaple_rf
+    writes it)."""
+    missed = scores["n_true_res10"] - scores["common_res10"]
+    counts = split_counts(scores["n_true_res10"], missed, RESOLVED_COUNTED_BY)
+    return counts | {"missed_pct": scores["rf_res10_pct"]}
 
 
 def paths_of(args: Namespace, family: str, tag: str, program: str, n: int, run: str) -> tuple:
@@ -373,6 +397,39 @@ def run_dipper(args, tag: str, n: int, rep: int) -> None:
     link_tree(tree, record_path.with_suffix(".nwk"))
 
 
+def run_cmaple(args) -> None:
+    """Runs CMAPLE on the CMAPLE benchmark's sets, with its default search and model:
+    -> one record per set (cmaple)."""
+    folder = args.datasets_dir / "cmaple" / "simulated"
+    options = ["--seed", str(CMAPLE_SEED), "-nt", str(args.threads), "--overwrite"]
+    software = {
+        "name": "CMAPLE",
+        "version": version(args.cmaple).split(" ", 1)[-1],
+        "options": " ".join(options),
+    }
+    for bl in MAPLE_BRANCH_LENGTHS:
+        for size in MAPLE_SIZES:
+            n, tag = int(size[:-1]) * 1000, f"cmaple_{bl}"
+            record_path, prefix = paths_of(args, "cmaple", tag, "cmaple", n, CMAPLE_RUN)
+            if record_path.exists() and not args.overwrite:
+                continue
+            prefix.parent.mkdir(parents=True, exist_ok=True)
+            alignment = folder / f"aln_{size}_{bl}.maple"
+            measured = timed(
+                [args.cmaple, "-aln", str(alignment), "--prefix", str(prefix), *options]
+            )
+            tree = Path(f"{prefix}.treefile")
+            scores = score(args.eval_cmaple_rf, folder / f"tree_{size}_{bl}.nwk", tree, MAPLE_SITES)
+            record = baseline_record(
+                "cmaple", tag, "cmaple", n, MAPLE_SITES, 0, software, cpu_hardware(args.threads),
+                "own", measured, scores,
+            )  # fmt: skip
+            resolved = {"vs_true_resolved": resolved_counts(scores)}
+            write_record(record_path, record | {"seed": CMAPLE_SEED} | resolved)
+            link_tree(tree, record_path.with_suffix(".nwk"))
+            print(f"run_baselines: cmaple {tag} {n} done", flush=True)
+
+
 def log_time_memory(log: Path) -> tuple[dict, float | None]:
     """Reads a program's run time and peak memory from its log:
     path -> ({"wall": s} from GNU time, or {"wall": None, "total": s} as the program reports it,
@@ -381,9 +438,7 @@ def log_time_memory(log: Path) -> tuple[dict, float | None]:
         return {}, None
     text = log.read_text(errors="replace")
     times: dict = {}
-    if m := re.search(r"Runtime:\s*([0-9.]+)s", text):
-        times = {"wall": None, "total": float(m.group(1))}
-    elif m := re.search(r"Elapsed \(wall clock\) time.*?:\s*(?:(\d+):)?(\d+):([0-9.]+)", text):
+    if m := re.search(r"Elapsed \(wall clock\) time.*?:\s*(?:(\d+):)?(\d+):([0-9.]+)", text):
         times = {"wall": int(m.group(1) or 0) * 3600 + int(m.group(2)) * 60 + float(m.group(3))}
     elif m := re.search(
         r"Time spent in total updating the topology and branch lengths:\s*([0-9.]+)",
@@ -395,51 +450,40 @@ def log_time_memory(log: Path) -> tuple[dict, float | None]:
 
 
 def run_maple(args) -> None:
-    """Scores MAPLE's and CMAPLE's published trees of the CMAPLE benchmark:
-    -> one record per set and program (cmaple_published, maple_published)."""
+    """Scores MAPLE's published trees of the CMAPLE benchmark:
+    -> one record per set (maple_published)."""
     folder = args.datasets_dir / "cmaple" / "simulated"
     for bl in MAPLE_BRANCH_LENGTHS:
         for size in MAPLE_SIZES:
             n = int(size[:-1]) * 1000
             true_tree = folder / f"tree_{size}_{bl}.nwk"
-            for program, name, tree, log in (
-                (
-                    "cmaple_published",
-                    "CMAPLE",
-                    f"aln_{size}_{bl}.maple.treefile",
-                    f"CMaple_{size}_{bl}.log",
-                ),
-                (
-                    "maple_published",
-                    "MAPLE",
-                    f"aln_{size}_{bl}_wo_ref_tree.tree",
-                    f"Maple_{size}_{bl}.log",
-                ),
-            ):
-                record_path, _ = paths_of(args, "maple", f"cmaple_{bl}", program, n, MAPLE_RUN)
-                if record_path.exists() and not args.overwrite:
-                    continue
-                times, ram = log_time_memory(folder / log)
-                scores = score(args.eval_cmaple_rf, true_tree, folder / tree, MAPLE_SITES)
-                record = {
-                    "experiment": EXPERIMENTS["maple"],
-                    "dataset": f"cmaple_{bl}",
-                    "program": program,
-                    "sequences": n,
-                    "sites": MAPLE_SITES,
-                    "replicate": 0,
-                    "seed": None,
-                    "software": {"name": name, "version": None, "options": None},
-                    "hardware": {"gpus": [], "cpu": None, "cpu_threads": None},
-                    "start_tree": "own",
-                    "time_s": times or {"wall": None},
-                    "memory_mib": {"host_peak": ram, "gpu_peak": None},
-                    "bme_length": None,
-                    "vs_true": true_counts(scores),
-                    "details": {"eval_cmaple_rf": scores, "log": log},
-                }
-                write_record(record_path, record)
-                link_tree(folder / tree, record_path.with_suffix(".nwk"))
+            tree, log = f"aln_{size}_{bl}_wo_ref_tree.tree", f"Maple_{size}_{bl}.log"
+            record_path, _ = paths_of(
+                args, "maple", f"cmaple_{bl}", "maple_published", n, MAPLE_RUN
+            )
+            if record_path.exists() and not args.overwrite:
+                continue
+            times, ram = log_time_memory(folder / log)
+            scores = score(args.eval_cmaple_rf, true_tree, folder / tree, MAPLE_SITES)
+            record = {
+                "experiment": EXPERIMENTS["maple"],
+                "dataset": f"cmaple_{bl}",
+                "program": "maple_published",
+                "sequences": n,
+                "sites": MAPLE_SITES,
+                "replicate": 0,
+                "seed": None,
+                "software": {"name": "MAPLE", "version": None, "options": None},
+                "hardware": {"gpus": [], "cpu": None, "cpu_threads": None},
+                "start_tree": "own",
+                "time_s": times or {"wall": None},
+                "memory_mib": {"host_peak": ram, "gpu_peak": None},
+                "bme_length": None,
+                "vs_true": true_counts(scores),
+                "details": {"eval_cmaple_rf": scores, "log": log},
+            }
+            write_record(record_path, record)
+            link_tree(folder / tree, record_path.with_suffix(".nwk"))
 
 
 def main() -> None:
@@ -453,7 +497,9 @@ def main() -> None:
         type=int,
         help="only these replicates (default: 0-4, only 0 from 10^6)",
     )
-    parser.add_argument("--threads", type=int, help="CPU threads (default: 64, DIPPER 12)")
+    parser.add_argument(
+        "--threads", type=int, help="CPU threads (default: 64, DIPPER and CMAPLE 12)"
+    )
     parser.add_argument("--gpu", default="0", help="--run dipper: GPU index (CUDA_VISIBLE_DEVICES)")
     parser.add_argument("--dipper", help="--run dipper: the DIPPER program")
     parser.add_argument("--datasets-dir", type=Path, default=Path(DEFAULT_DATASETS_DIR))
@@ -461,6 +507,7 @@ def main() -> None:
     parser.add_argument("--fasttree", default=FASTTREE)
     parser.add_argument("--veryfasttree", default=VERYFASTTREE)
     parser.add_argument("--fastme", default=FASTME)
+    parser.add_argument("--cmaple", default=CMAPLE)
     args = parser.parse_args()
 
     steps = {
@@ -472,8 +519,11 @@ def main() -> None:
         if family == "maple":
             run_maple(args)
             continue
-        threads = args.threads or (DIPPER_THREADS if family == "dipper" else THREADS)
-        family_args = Namespace(**{**vars(args), "threads": threads})
+        default = {"dipper": DIPPER_THREADS, "cmaple": CMAPLE_THREADS}.get(family, THREADS)
+        family_args = Namespace(**{**vars(args), "threads": args.threads or default})
+        if family == "cmaple":
+            run_cmaple(family_args)
+            continue
         for tag in args.sets or GRIDS[family]:
             for n in args.sizes or GRIDS[family][tag]:
                 replicates = (

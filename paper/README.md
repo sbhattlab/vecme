@@ -83,10 +83,10 @@ seeds.
   `--run dipper` the DIPPER program (`--dipper`, e.g. `extern/dipper/bin/dipper`: `install_baselines`)
 - **Inputs:** the simulated sets and `data/datasets/cmaple/simulated/`
 - **Outputs:** `data/results/<experiment>/<set>/<program>/<n>/rep<r>.{json,nwk}`: each run's record and tree, in the
-  experiments `scaling` (`default`, `dipper`), `random_start` and `pandemic` (`maple`)
+  experiments `scaling` (`default`, `dipper`), `random_start` and `pandemic` (`cmaple`, `maple`)
 
 FastTree, VeryFastTree, FastME, DIPPER, MAPLE and CMAPLE, each tree scored against the true tree. `--run` takes the
-families `default`, `random_start`, `dipper` and `maple`.
+families `default`, `random_start`, `dipper`, `cmaple` (CMAPLE run here) and `maple` (MAPLE's published trees).
 
 ## FastME comparison
 
