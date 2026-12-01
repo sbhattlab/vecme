@@ -59,6 +59,10 @@ Options, set at configure time (`-D<option>=<value>`); later builds in the same 
 The version is set in `project()` of `CMakeLists.txt`; `pixi.toml` and `CITATION.cff` repeat it, so a release changes
 all three.
 
+After each release, bioconda's bot opens a pull request that updates the version and checksum of the vecme recipe in
+[bioconda-recipes](https://github.com/bioconda/bioconda-recipes/tree/master/recipes/vecme); a new dependency is added to
+that pull request by hand. The recipe's test checks that `vecme --version` prints the release's version.
+
 ## Tests
 
 - **C++:** GoogleTest, one file per source file (`tests/test_<source>.cpp` for `src/<source>.cpp`), run by ctest. The
