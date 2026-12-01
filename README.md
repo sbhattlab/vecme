@@ -1,5 +1,8 @@
 # VecME
 
+[![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24691281.svg)](https://doi.org/10.5281/zenodo.24691281)
+[![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24690825.svg)](https://doi.org/10.5281/zenodo.24690825)
+
 Repository for _Minimum-evolution tree search for millions of sequences using VecME_, Under review, 2026.
 
 VecME infers phylogenetic trees from aligned DNA sequences by balanced minimum evolution (BME), for up to millions of
