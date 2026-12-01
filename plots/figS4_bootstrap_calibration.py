@@ -21,7 +21,7 @@ import numpy as np
 from plots._config import FIG2_PANEL, SCALING_SERIES, STYLE
 from plots.utils import parser, read_tsv, save
 
-FIGSIZE = (2 * FIG2_PANEL[0], FIG2_PANEL[1] + 12 / 25.4)  # as Fig. S5: two panels, the key above
+FIGSIZE = (2 * FIG2_PANEL[0], FIG2_PANEL[1] + 12 / 25.4)  # two panels, the key above
 MIN_BRANCHES = 50  # bins with fewer branches are left out: their share is noise
 # Support thresholds marked on the ROC (%), as in the text: filled, then open marker
 THRESHOLDS = {95: True, 70: False}

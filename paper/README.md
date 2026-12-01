@@ -69,7 +69,8 @@ comparison's sets (`fastme`) are subsets, as the paper's: `jc10k` and `rnasim` o
 - **Requires:** `pixi run build` (`vecme`, `bme_scores`, `eval_cmaple_rf`); `simulate_data`;
   `download_data --sources cmaple` (pandemic sets)
 - **Inputs:** `data/datasets/<set>/<n>/rep<r>.fa`, `rep<r>.true.nwk`; `data/datasets/cmaple/simulated/`
-- **Outputs:** `data/results/<experiment>/<set>/<n>/rep<r>_seed<s>.{nwk,json}` and their scores against the true tree
+- **Outputs:** `data/results/<experiment>/<set>/vecme/<n>/rep<r>_seed<s>.{json,nwk}`: each run's record (with its RF
+  distance to the true tree) and tree; vecme's own outputs in `data/work/`
 
 vecme (`-m JC69`) on the simulated sets, scored against their true trees. `--experiments`: `scaling`, `random_start`,
 `seqlen`, `representatives`, `round_limit`, `pandemic` (default: all), each with the paper's sets, sizes, replicates and
@@ -77,24 +78,23 @@ seeds.
 
 ## Comparison programs
 
-- **Command:** `pixi run -e paper run_baselines --run FAMILY ...`, or `--source SOURCE` to import recorded runs
-- **Requires:** `pixi run build` (`eval_cmaple_rf`); for `--run`: `simulate_data`, `download_data --sources cmaple`, and
-  for `--run dipper` the DIPPER program (`--dipper`, e.g. `extern/dipper/bin/dipper`: `install_baselines`)
-- **Inputs:** for `--run`, the simulated sets and `data/datasets/cmaple/simulated/`; for `--source`, the recorded runs
-  (a git repository, with `--ref`, or a folder)
-- **Outputs:** `data/results/baselines/{default,default_100k,default_yule,random_start,dipper,maple}/`; with `--source`,
-  `PROVENANCE.json` (commit, and each imported file's recorded path and checksum)
+- **Command:** `pixi run -e paper run_baselines --run FAMILY ...`
+- **Requires:** `pixi run build` (`eval_cmaple_rf`); `simulate_data`, `download_data --sources cmaple`, and for
+  `--run dipper` the DIPPER program (`--dipper`, e.g. `extern/dipper/bin/dipper`: `install_baselines`)
+- **Inputs:** the simulated sets and `data/datasets/cmaple/simulated/`
+- **Outputs:** `data/results/<experiment>/<set>/<program>/<n>/rep<r>.{json,nwk}`: each run's record and tree, in the
+  experiments `scaling` (`default`, `dipper`), `random_start` and `pandemic` (`maple`)
 
 FastTree, VeryFastTree, FastME, DIPPER, MAPLE and CMAPLE, each tree scored against the true tree. `--run` takes the
-families `default`, `random_start`, `dipper` and `maple`. The programs do not depend on vecme, so recorded runs can be
-imported unchanged instead (`--source`), in the same layout. One of `--run` and `--source` is needed.
+families `default`, `random_start`, `dipper` and `maple`.
 
 ## FastME comparison
 
 - **Command:** `pixi run -e paper run_fastme`
 - **Requires:** `pixi run build` (`vecme`, `bme_scores`); `simulate_data --sets fastme`
 - **Inputs:** `data/datasets/fastme/<set>/<n>/rep<r>.fa`, `rep<r>.true.nwk`, `rep<r>.random_start.nwk`
-- **Outputs:** `data/results/fastme/<set>/<n>/rep<r>_*`, `rep<r>.case.json`; `data/results/fastme/cases.jsonl`
+- **Outputs:** `data/results/fastme/<set>/<n>/rep<r>.json`, one record per case (both programs, every start); the trees
+  and the programs' outputs in `data/work/fastme/`
 
 vecme and FastME on the same JC69 distance matrix, from their own and from the same random start trees, every tree
 rescored exactly.
@@ -106,8 +106,8 @@ rescored exactly.
   `download_data --sources cmaple`
 - **Inputs:** `data/datasets/<set>/<n>/rep0.fa`, `rep0.true.nwk`; `data/datasets/cmaple/simulated/` (the 100K set and
   CMAPLE's and MAPLE's trees)
-- **Outputs:** `data/results/calibration/<set>/<n>/` (trees, supports, per-branch tables); the summaries in
-  `data/results/calibration/`
+- **Outputs:** `data/results/calibration/<set>/vecme/<n>/`: the runs' records and trees, the per-branch tables and the
+  summaries; vecme's outputs and the supports in `data/work/calibration/`
 
 The supports of a reference tree's branches from 64 bootstrap replicates and from 8 repeat searches, against the true
 tree. `--steps ref boot seed score`; `--replicates A-B` spreads the bootstrap over jobs.
@@ -117,7 +117,8 @@ tree. `--steps ref boot seed score`; `--replicates A-B` spreads the bootstrap ov
 - **Command:** `pixi run -e paper run_gtr_fit_recovery`
 - **Requires:** `pixi run build` (`vecme`)
 - **Inputs:** none (alignments simulated with the paper's settings and seeds)
-- **Outputs:** `data/results/gtr_fit/runs/<alignment>.{nwk,json}`, `data/results/gtr_fit/recovery.tsv`
+- **Outputs:** `data/results/gtr_fit/gtr_gc/vecme/<sequences>/recovery.tsv`, one row per alignment; vecme's reports in
+  `data/work/gtr_fit/`
 
 vecme's GTR+GC fit (`-m GTR+GC --max-rounds 0`, on the CPU) on alignments of 1,000 sequences simulated under GTR with
 gamma rates, compared with the true shape and exchangeabilities.
@@ -128,7 +129,8 @@ gamma rates, compared with the true shape and exchangeabilities.
 - **Requires:** `pixi run build` (`vecme`, `reattach_left_out`); `download_data --sources silva144`; for the gtdb step,
   SILVA's ARB database dumped as text with ARB's tools (`--arb-dump`; ARB is not in the pixi environments)
 - **Inputs:** `data/datasets/silva144/SILVA_144_SSURef_tax_silva_full_align_trunc.fasta.gz`
-- **Outputs:** `data/results/silva/`
+- **Outputs:** `data/results/silva/silva144/`: the runs' records and trees and the summaries; the searched sequences and
+  the programs' outputs in `data/work/silva/`
 
 `--steps`, in order: `distinct` (the columns and sequences searched), `tree` (`-m GTR+GC`), `replicates` (the bootstrap;
 `--replicates A-B` spreads it over jobs), `supports`, `records`, `leaveout`, `gtdb`.
@@ -139,7 +141,8 @@ gamma rates, compared with the true shape and exchangeabilities.
 - **Requires:** `pixi run build`; `download_data --sources viridian`
 - **Inputs:** `data/datasets/viridian/12733488/extracted/*.maple`, `data/datasets/viridian/15546527/*.jsonl.zip`,
   `data/datasets/viridian/alias_key.json` (the Pango alias key, for the records step)
-- **Outputs:** `data/results/viridian/`
+- **Outputs:** `data/results/viridian/viridian/`: the runs' records and trees and the summaries; the programs' outputs
+  in `data/work/viridian/`
 
 `--steps`, in order: `maple` (MAPLE's tree and each genome's lineage and date), `tree` (`-m JC69`), `replicates` (the
 bootstrap; `--replicates A-B`), `repeats` (repeat searches), `supports`, `records`.
@@ -148,37 +151,54 @@ bootstrap; `--replicates A-B`), `repeats` (repeat searches), `supports`, `record
 
 - **Command:** `pixi run -e paper make_tables`
 - **Requires:** the `run_*` scripts' results
-- **Inputs:** `data/results/`
+- **Inputs:** `data/results/` (the layout and the run records: [data/results/README.md](../data/results/README.md))
 - **Outputs:** `data/tables/tableS<N>_<name>.md` (one Markdown table per supplementary table) and
   `data/tables/<name>.tsv` (the figures' data)
 
 Every table of the paper (`--tables`; default: all).
 
+| Table                                                         | `--tables`                   | Pipeline dependency               | Reads (`data/results/`)     |
+| ------------------------------------------------------------- | ---------------------------- | --------------------------------- | --------------------------- |
+| S1: sensitivity to the cap on representatives                 | `representative_sensitivity` | `run_benchmarks`                  | `representatives/`          |
+| S2: recovery of the GTR+GC parameters                         | `gtr_fit`                    | `run_gtr_fit_recovery`            | `gtr_fit/`                  |
+| S3: VecME and FastME on the same distance matrices            | `fastme`                     | `run_fastme`                      | `fastme/`                   |
+| S4: RF error and time of VecME by size, RNASim and JC         | `scaling`                    | `run_benchmarks`                  | `scaling/`                  |
+| S5: VecME, CMAPLE and MAPLE on the simulated pandemic sets    | `maple`                      | `run_benchmarks`, `run_baselines` | `pandemic/`                 |
+| S6: bootstrap support and repeat searches                     | `bootstrap`                  | `run_calibration`                 | `calibration/`              |
+| S7: every method on the RNASim and JC alignments              | `comparators`                | `run_benchmarks`, `run_baselines` | `scaling/`                  |
+| S8: recovery from a random start tree, 10,000 sequences       | `baseline_10k`               | `run_benchmarks`, `run_baselines` | `scaling/`, `random_start/` |
+| S9: error against alignment length                            | `seqlen`                     | `run_benchmarks`                  | `seqlen/`                   |
+| S10: every method on the random-tree JC alignments            | `random_tree`                | `run_benchmarks`, `run_baselines` | `scaling/`                  |
+| S11: SARS-CoV-2 branches shared with MAPLE, and their support | `viridian`                   | `run_viridian`                    | `viridian/`                 |
+| S12: named variants in the SARS-CoV-2 tree                    | `viridian`                   | `run_viridian`                    | `viridian/`                 |
+| S13: resolution of the SARS-CoV-2 tree by support threshold   | `viridian`                   | `run_viridian`                    | `viridian/`                 |
+| S14: SILVA 144 transfer support by split size                 | `silva_support`              | `run_silva`                       | `silva/`                    |
+| S15: agreement of the SILVA 144 tree with the GTDB taxonomy   | `silva_gtdb`                 | `run_silva`                       | `silva/`                    |
+
 ## Figures
 
 - **Command:** `pixi run -e paper <script>`, e.g. `pixi run -e paper fig2a_scaling_time`; `pixi run -e paper fig2`,
-  `fig3` and `fig4` draw a figure with its supplementary figures (Fig. 2 with Figs S1-S4, Fig. 3 with Fig. S5)
+  `fig3` and `fig4` draw a whole figure (Fig. 2 with Figs S1-S4)
 - **Requires:** `make_tables`
 - **Inputs:** `data/tables/<name>.tsv`
-- **Outputs:** `img/fig2/` (Fig. 2 with Figs S1-S4), `img/fig3/` (Fig. 3 with Fig. S5) and `img/fig4/` (Fig. 4):
-  `<figure>.pdf`, `<figure>.svg`, `<figure>.png`
+- **Outputs:** `img/fig2/` (Fig. 2 with Figs S1-S4), `img/fig3/` (Fig. 3) and `img/fig4/` (Fig. 4): `<figure>.pdf`,
+  `<figure>.svg`, `<figure>.png`
 
-| Script                          | Figure                                                              | Reads                                                 |
-| ------------------------------- | ------------------------------------------------------------------- | ----------------------------------------------------- |
-| `fig2a_scaling_time`            | 2a: time of every method on the RNASim alignments                   | `scaling_methods.tsv`                                 |
-| `fig2b_fastme`                  | 2b: RF error of VecME against FastME, per alignment                 | `fastme_cases.tsv`                                    |
-| `fig2c_random_trees`            | 2c: RF error of every method on the random-tree JC alignments       | `scaling_methods.tsv`                                 |
-| `fig2d_seqlen_effect`           | 2d: RF error on 1,000 and 10,000 sites                              | `scaling_methods.tsv`                                 |
-| `fig3a_pandemic_speed_accuracy` | 3a: time against RF error of VecME, MAPLE and CMAPLE, pandemic      | `maple.tsv`                                           |
-| `fig3b_sarscov2_time`           | 3b: time to the SARS-CoV-2 tree, VecME, CMAPLE and MAPLE            | `viridian_time.tsv`                                   |
-| `fig3c_sarscov2_resolution`     | 3c: genomes per month by variant; resolution of the tree            | `viridian_resolution.tsv`                             |
-| `fig4a_silva_clades`            | 4a: the SILVA 144 tree reduced to major clades: support, depths     | `silva_clades.tsv`, `silva_clade_paths.tsv`           |
-| `fig4b_silva_support`           | 4b: SILVA 144 branches by support class and split size              | `silva_support.tsv`                                   |
-| `fig4c_gtdb_recovery`           | 4c: mean F1 of the GTDB taxa by rank, four trees                    | `silva_gtdb.tsv`                                      |
-| `fig4d_silva_organelles`        | 4d: share of each SILVA group placed within Eukaryota, by size      | `silva_organelles.tsv`                                |
-| `figS1_3_scaling`               | S1-S3: time, RF error, host and GPU memory of every method          | `scaling_methods.tsv`, `scaling.tsv`                  |
-| `figS4_bootstrap_calibration`   | S4: ROC (a) and branches in the true tree (b) by bootstrap support  | `roc.tsv`, `calibration.tsv`                          |
-| `figS5_shared_branches`         | S5: VecME branches also in the MAPLE tree (a) and the true tree (b) | `viridian_substitutions.tsv`, `pandemic_branches.tsv` |
+| Figure                                                             | Script                          | Pipeline dependency               | Reads                                                           |
+| ------------------------------------------------------------------ | ------------------------------- | --------------------------------- | --------------------------------------------------------------- |
+| 2a: time of every method on the RNASim alignments                  | `fig2a_scaling_time`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
+| 2b: RF error of VecME against FastME, per alignment                | `fig2b_fastme`                  | `run_fastme`                      | `fastme_cases.tsv`                                              |
+| 2c: RF error of every method on the random-tree JC alignments      | `fig2c_random_trees`            | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
+| 2d: RF error on 1,000 and 10,000 sites                             | `fig2d_seqlen_effect`           | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`                                           |
+| 3a: time against RF error of VecME, MAPLE and CMAPLE, pandemic     | `fig3a_pandemic_speed_accuracy` | `run_benchmarks`, `run_baselines` | `maple.tsv`                                                     |
+| 3b: time to the SARS-CoV-2 tree, VecME, CMAPLE and MAPLE           | `fig3b_sarscov2_time`           | `run_viridian`                    | `viridian_time.tsv`                                             |
+| 3c: genomes per month by variant; resolution of the tree           | `fig3c_sarscov2_resolution`     | `run_viridian`                    | `viridian_resolution.tsv`                                       |
+| 4a: the SILVA 144 tree reduced to major clades: support, depths    | `fig4a_silva_clades`            | `run_silva`                       | `silva_clades.tsv`, `silva_clade_paths.tsv`                     |
+| 4b: SILVA 144 branches by support class and split size             | `fig4b_silva_support`           | `run_silva`                       | `silva_support.tsv`                                             |
+| 4c: mean F1 of the GTDB taxa by rank, four trees                   | `fig4c_gtdb_recovery`           | `run_silva`                       | `silva_gtdb.tsv`                                                |
+| 4d: share of each SILVA group placed within Eukaryota, by size     | `fig4d_silva_organelles`        | `run_silva`                       | `silva_organelles.tsv`                                          |
+| S1-S3: time, RF error, host and GPU memory of every method         | `figS1_3_scaling`               | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`, `scaling_host_memory.tsv`, `scaling.tsv` |
+| S4: ROC (a) and branches in the true tree (b) by bootstrap support | `figS4_bootstrap_calibration`   | `run_calibration`                 | `roc.tsv`, `calibration.tsv`                                    |
 
 `figS1_3_scaling` writes one figure per dataset (S1: RNASim, S2: JC10k, S3: random-tree JC), e.g.
 `img/fig2/figS2_scaling.pdf`.

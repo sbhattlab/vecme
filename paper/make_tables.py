@@ -1,18 +1,12 @@
 """Every table of the paper and the data behind its figures,
 from the raw results (Tables S1-S15; Figs 2-4, S1-S5).
 
-Inputs:  data/results/                                    (the run_*.py scripts)
-           scaling/, random_start/, seqlen/,              our runs:
-           representatives/, pandemic/                    <set>/<n>/rep<r>_seed<s>[_cap<P>].json
-                                                          (vecme report) with .vs_true.json,
-                                                          .backbone.json, .vs_cap64.json
-                                                          (vecme --supports), .score.json,
-                                                          .eval.json
-           calibration/, fastme/, gtr_fit/, silva/,       records scored from our trees,
-           viridian/,                                     in the paper's file formats
-           seqlen/diagnose_10k_sequences.jsonl
-           baselines/                                     the comparison programs' recorded results
-                                                          (run_baselines.py)
+Inputs:  data/results/<experiment>/<set>/<program>/<n>/   the run records (data/results/README.md):
+           scaling/, random_start/, seqlen/,              one per run, <run>.json
+           representatives/, pandemic/
+           fastme/<set>/<n>/rep<r>.json                   one record per case (run_fastme.py)
+           calibration/, gtr_fit/, silva/, viridian/      the experiments' records and summaries
+                                                          (the run_*.py scripts)
 Options: --results-dir, --tables-dir, --tables (default: all), --overwrite
 Flow:    each table
            |
@@ -27,8 +21,8 @@ Outputs: data/tables/tableS<N>_<name>.md, numbered as in the supplement:
          S7 comparators, S8 baseline_10k, S9 seqlen, S10 random_tree, S11 viridian_support,
          S12 viridian_variants, S13 viridian_thresholds, S14 silva_support, S15 silva_gtdb;
          data/tables/<data>.tsv, the figures' data: scaling, maple, calibration, roc,
-         silva_support, silva_gtdb, scaling_methods, fastme_cases, silva_clades, silva_clade_paths,
-         silva_organelles, viridian_substitutions, viridian_resolution,
+         silva_support, silva_gtdb, scaling_methods, scaling_host_memory, fastme_cases, silva_clades,
+         silva_clade_paths, silva_organelles, viridian_substitutions, viridian_resolution,
          viridian_time, pandemic_branches
 
     pixi run -e paper python -m paper.make_tables
@@ -48,7 +42,7 @@ import numpy as np
 import pandas as pd
 
 from paper._config import DEFAULT_RESULTS_DIR, DEFAULT_TABLES_DIR
-from paper.utils import read_json
+from paper.utils import read_json, run_folder
 
 SIZES_EXPANDED = (
     1_000_000  # from here on, the PASTA-tree datasets expand the 100,000-leaf alignment (backbone)
@@ -66,7 +60,12 @@ REPLICATES = 5
 DIPPER_ONCE_FROM = 1_000_000
 CPU_LARGEST = 100_000
 COMPARED = ["P2V", "DIPPER", "FastTree-ME", "VFT-ME", "FastTree-ML", "VFT-ML"]
-TIMING = "initialisation+refinement+branch estimation; excludes input conversion/loading and diagnostic RF evaluation"
+# What a run's time covers (timing_scope): the whole run, from reading the input to the tree, for every
+# program: timed from outside (WALL), by the program's own clock (TOTAL), or, for the runs before
+# vecme 0.1.0, converting and loading the input (timed from outside on the same GPU) plus the search
+WALL = "whole run, timed from outside: start-up, reading the input, the search, writing the tree"
+TOTAL = "whole run by the program's own clock: reading the input, the search, writing the tree"
+LOADED = "whole run: converting and loading the input (timed from outside), then the search"
 SD = "sample SD (ddof=1); blank for one measurement"
 
 GPU_MODELS = {
@@ -74,17 +73,24 @@ GPU_MODELS = {
     "NVIDIA H100 80GB HBM3": "H100",
     "NVIDIA RTX PRO 6000 Blackwell Server Edition": "RTX PRO 6000",
 }
-# Comparison programs: method name in their records -> short key (the plots use the same keys)
-ALIAS = {
-    "DIPPER-GPU": "DIPPER",
-    "VFT-ML": "VFT-ML",
-    "VeryFastTree-ML": "VFT-ML",
-    "FastTree-ML": "FastTree-ML",
-    "VFT-ME": "VFT-ME",
-    "VeryFastTree-ME": "VFT-ME",
-    "FastTree-ME": "FastTree-ME",
+# Program folder of the run records -> short key of the method (the plots use the same keys)
+METHODS = {
+    "vecme": "P2V",
+    "dipper": "DIPPER",
+    "fasttree_me": "FastTree-ME",
+    "veryfasttree_me": "VFT-ME",
+    "fasttree_ml": "FastTree-ML",
+    "veryfasttree_ml": "VFT-ML",
+    "fastme": "FastME",
+    "cmaple_published": "CMAPLE",
+    "maple_published": "MAPLE",
 }
+REFERENCE_CAP = 64  # the cap on representatives the others are compared with (Table S1)
 
+# The summaries of run_calibration.py in calibration/ (Table S6, Fig. S4)
+RNASIM_SUMMARY = "rnasim/vecme/rnasim_bootstrap_calibration_summary.json"  # 10^5 and 10^6
+PANDEMIC_SUMMARY = "cmaple_0.0001/vecme/100000/maple_bootstrap_calibration_summary.json"
+RANDOM_TREE_SUMMARY = "yule10k/vecme/1000000/calibration_1000000.json"
 # Fig. S4: the calibration sets drawn (name, sequences, summary in calibration/, keys to the entry,
 # per-branch table of the bootstrap in calibration/); the summaries' reliability bins (S4b) and the
 # per-branch tables (the ROC of S4a) come from the same runs of run_calibration.py
@@ -92,40 +98,43 @@ CALIBRATION_SETS = (
     (
         "RNASim",
         1_000_000,
-        "rnasim_bootstrap_calibration_summary.json",
+        RNASIM_SUMMARY,
         ("N1M_boot",),
-        "rnasim/1000000/rnasim_1000000_boot_branches.tsv",
+        "rnasim/vecme/1000000/rnasim_1000000_boot_branches.tsv",
     ),
     (
         "SARS-CoV-2-like simulation",
         100_000,
-        "maple_bootstrap_calibration_summary.json",
+        PANDEMIC_SUMMARY,
         (),
-        "cmaple_0.0001/100000/maple_00001_100000_boot_branches.tsv",
+        "cmaple_0.0001/vecme/100000/maple_00001_100000_boot_branches.tsv",
     ),
     (
         "Random tree",
         1_000_000,
-        "calibration_1000000.json",
+        RANDOM_TREE_SUMMARY,
         (),
-        "yule10k/1000000/yule10k_1000000_boot_branches.tsv",
+        "yule10k/vecme/1000000/yule10k_1000000_boot_branches.tsv",
     ),
 )
 # Fig. 3b: the time to a tree of the Viridian genomes. Ours: the tree step of run_viridian.py, and
-# runs on one and eight B200 GPUs recorded in B200_VIRIDIAN (the benchmark harness before vecme 0.1.0);
+# runs on one and eight B200 GPUs recorded in B200_VIRIDIAN (one: vecme 0.1.0, timed from
+# outside; eight: the benchmark harness before vecme 0.1.0);
 # CMAPLE: one run of version 2.0.0 on the same alignment, its threads and wall time recorded in
 # CMAPLE_VIRIDIAN; MAPLE: as reported, "around 10 days" on 14 cores of an Intel Xeon Gold 6252
 # (De Maio et al. 2025, Nature, doi:10.1038/s41586-025-09567-x)
 VIRIDIAN_GENOMES = 2_072_111
-CMAPLE_VIRIDIAN = "viridian/cmaple_2.0.0/all/run.json"
-B200_VIRIDIAN = "viridian/b200/real_trees.jsonl"
+VIRIDIAN_RESULTS = "viridian/viridian"  # <experiment>/<dataset>
+VIRIDIAN_TREE = f"{VIRIDIAN_RESULTS}/vecme/seed1.json"
+CMAPLE_VIRIDIAN = f"{VIRIDIAN_RESULTS}/cmaple/seed1.json"
+B200_VIRIDIAN = tuple(f"{VIRIDIAN_RESULTS}/vecme/b200_gpus{n}.json" for n in (1, 8))
 MAPLE_VIRIDIAN_REPORTED = {"days": 10, "cores": 14, "cpu": "Intel Xeon Gold 6252"}
 SECONDS_PER_DAY = 86_400
 # Fig. S5b: the branches of our tree of the bootstrapped pandemic simulation (100,000 sequences,
 # 3 substitutions per branch; run_calibration.py), as its per-branch tables of the bootstrap and the
 # repeat searches give them
 PANDEMIC_BRANCHES = (
-    "calibration/cmaple_0.0001/100000/maple_00001_100000_{}_branches.tsv"  # boot, seed
+    "calibration/cmaple_0.0001/vecme/100000/maple_00001_100000_{}_branches.tsv"  # boot, seed
 )
 PANDEMIC_SITES = 30_000  # branch length x sites = substitutions on the branch
 # substitutions on the branch, [from, to): the bins of Fig. S5,
@@ -168,7 +177,12 @@ VIRIDIAN_BINS = {
 # What a table function returns: file name -> its table (.tsv) or text (.md)
 Outputs = dict[str, pd.DataFrame | list[dict] | str]
 
-RUN = re.compile(r"rep(\d+)_seed(\d+)(?:_cap(\d+))?")
+# A run record's name: rep<r>, rep<r>_seed<s>, rep<r>_seed<s>_cap<P>
+RUN = re.compile(r"rep(\d+)(?:_seed(\d+))?(?:_cap(\d+))?")
+
+
+# A FastME case record's name
+CASE = re.compile(r"rep\d+")
 
 
 class MissingResults(Exception):
@@ -250,109 +264,103 @@ def short_gpu(name: str) -> str:
     return GPU_MODELS.get(name, name.removeprefix("NVIDIA "))
 
 
-def threads_of(report: Path, details: dict) -> int | str:
-    """Reads the CPU threads of one of our runs:
-    (report, its details) -> the count ('' if not recorded).
+def run_time(record: dict) -> tuple[float, str]:
+    """Reads a run's whole-run time: record -> (seconds, what they cover).
 
-    CPU runs: their workers ("CPU: 16 threads" in the report);
-    GPU runs: the host threads that run_vecme recorded in <prefix>.host.json.
+    Timed from outside where measured, else by the program's own clock, else (runs before vecme
+    0.1.0) the time before the search plus the search's stages.
     """
-    workers = [d for d in details["devices"] if d.startswith("CPU: ")]
-    if workers:
-        return int(workers[0].split()[1])
-    host = report.with_name(f"{report.stem}.host.json")
-    return json.loads(host.read_text())["cpu_threads"] if host.exists() else ""
+    t = record["time_s"]
+    if t.get("wall") is not None:
+        return t["wall"], WALL
+    if t.get("total") is not None:
+        return t["total"], TOTAL
+    if t.get("before_search") is not None:
+        return t["before_search"] + stages_time(t), LOADED
+    where = f"{record['experiment']}/{record['dataset']}/{record['program']}"
+    raise MissingResults(f"{where}: a run without a whole-run time")
 
 
-def rf_from(path: Path) -> float | str:
-    """Reads the RF error of a vecme --supports comparison:
-    report -> 100 - mean exact support ('' if none).
-
-    For binary trees on the same leaves, RF / (2 (n - 3)) = 1 - (shared splits) / (n - 3).
-    """
-    return 100.0 - json.loads(path.read_text())["supports"]["mean_exact"] if path.exists() else ""
-
-
-def sidecar(report: Path, name: str) -> Path:
-    """Names a file written next to one of our reports:
-    (rep0_seed1.json, "score") -> rep0_seed1.score.json."""
-    return report.with_name(f"{report.stem}.{name}.json")
+def stages_time(t: dict) -> float:
+    """Adds up a run's stages: time_s of the record -> start tree, search and branch lengths (s)."""
+    search = (
+        t["start_tree_and_search"]
+        if "start_tree_and_search" in t
+        else t["start_tree"] + t["search"]
+    )
+    return search + t["branch_lengths"]
 
 
-# Experiments already warned about reports without gpu_memory_peak_mib
-# (our_runs reads an experiment once per table)
-warned_no_peak: set[str] = set()
+def run_row(path: Path, results: Path) -> dict | None:
+    """Reads one run record as a row of our_runs: (record path, results dir) -> row (None: not a
+    record)."""
+    m = RUN.fullmatch(path.stem)
+    if m is None:
+        return None
+    record = json.loads(path.read_text())
+    t, hardware, memory = record["time_s"], record["hardware"], record["memory_mib"]
+    gpus = hardware["gpus"]
+    vecme = record["program"] == "vecme"
+    cap = int(m[3]) if m[3] else record["details"].get("settings", {}).get("representative_cap", "")
+    reference = record.get("vs_reference")
+
+    def missed(key: str) -> float | str:
+        counts = record.get(key)
+        return counts["missed_pct"] if counts else ""
+
+    return {
+        "set": record["dataset"],
+        "program": record["program"],
+        "method": METHODS[record["program"]],
+        "n": record["sequences"],
+        "rep": int(m[1]),
+        "seed": int(m[2]) if m[2] else "",
+        "cap": cap,
+        "sites": record["sites"],
+        "time_s": run_time(record)[0],
+        "timing_scope": run_time(record)[1],
+        "stages_time_s": stages_time(t) if vecme else "",
+        "topology_time_s": t["start_tree"] + t["search"] if vecme else "",
+        "branch_time_s": t["branch_lengths"] if vecme else "",
+        "host_memory_mb": memory["host_peak"],
+        "gpu_memory_peak_mib": (
+            memory["gpu_peak"] if gpus and memory["gpu_peak"] is not None else ""
+        ),
+        "gpu_count": len(gpus),
+        "gpu_model": short_gpu(gpus[0]) if gpus else "",
+        "gpu_models": frozenset(gpus),
+        "cpu_threads": hardware["cpu_threads"] if hardware["cpu_threads"] is not None else "",
+        "start_tree": record["start_tree"],
+        "bme_length": record["bme_length"],
+        "rf_pct": missed("vs_true"),
+        "resolved_rf_pct": missed("vs_true_resolved"),
+        "backbone_rf_pct": missed("vs_true_backbone"),
+        "rf_vs_cap64_pct": reference["missed_pct"] if reference and cap != REFERENCE_CAP else "",
+        "scored_length": record.get("bme_length_rescored", {}).get("value", ""),
+        "true_scored_length": record.get("true_bme_length_rescored", {}).get("value", ""),
+        "source_path": str(path.relative_to(results)),
+    }
 
 
-def our_runs(results: Path, experiment: str) -> pd.DataFrame:
-    """Reads our runs of one experiment:
-    (results dir, experiment) -> one row per vecme report, in run order, blanks as NaN."""
-    rows: list[dict] = []
-    no_peak = 0  # GPU reports without gpu_memory_peak_mib
-    for path in (results / experiment).glob("*/*/*.json"):
-        m = RUN.fullmatch(path.stem)
-        if m is None:  # .vs_true.json, .score.json, ...: their stems hold a dot
-            continue
-        report = json.loads(path.read_text())
-        details = report["details"]
-        t = details["time"]
-        gpus = [d.split(": ", 1)[1] for d in details["devices"] if d.startswith("GPU")]
-        # Reports from before gpu_memory_peak_mib measured the whole card instead: no value for them
-        no_peak += bool(gpus) and "gpu_memory_peak_mib" not in details["memory"]
-        score = sidecar(path, "score")
-        evaluation = sidecar(path, "eval")
-        backbone = sidecar(path, "backbone")
-        rows.append(
-            {
-                "set": path.parent.parent.name,
-                "n": int(path.parent.name),
-                "rep": int(m[1]),
-                "seed": int(m[2]),
-                "cap": int(m[3]) if m[3] else details["settings"].get("representative_cap", ""),
-                "sites": details["input"]["sites"],
-                "time_s": t["start_tree"] + t["search"] + t["branch_lengths"],
-                "topology_time_s": t["start_tree"] + t["search"],
-                "branch_time_s": t["branch_lengths"],
-                "host_memory_mb": details["memory"]["host_ram_mib"],
-                "gpu_memory_peak_mib": (
-                    details["memory"].get("gpu_memory_peak_mib", "") if gpus else ""
-                ),
-                "gpu_count": len(gpus),
-                "gpu_model": short_gpu(gpus[0]) if gpus else "",
-                "gpu_models": frozenset(gpus),
-                "cpu_threads": threads_of(path, details),
-                "start_tree": details["settings"].get("start_tree", ""),
-                "bme_length": report["bme_length"],
-                "rf_pct": rf_from(sidecar(path, "vs_true")),
-                "backbone_rf_pct": (
-                    json.loads(backbone.read_text())["backbone_rf_pct"] if backbone.exists() else ""
-                ),
-                "rf_vs_cap64_pct": rf_from(sidecar(path, "vs_cap64")),
-                "scored_length": (
-                    json.loads(score.read_text())["bme_length"] if score.exists() else ""
-                ),
-                "evaluation": json.loads(evaluation.read_text()) if evaluation.exists() else {},
-                "source_path": str(path.relative_to(results)),
-            }
-        )
+def our_runs(results: Path, experiment: str, program: str | None = "vecme") -> pd.DataFrame:
+    """Reads the run records of one experiment (data/results/README.md):
+    (results dir, experiment, program folder or None for all) -> one row per run, in run order,
+    blanks as NaN."""
+    folder = results / experiment
+    paths = folder.glob(f"*/{program or '*'}/*/*.json")
+    rows = [row for path in paths if (row := run_row(path, results)) is not None]
+    if not rows:
+        raise MissingResults(f"{folder}/<set>/{program or '<program>'}/<n>/<run>.json")
     rows.sort(
         key=lambda r: (
             r["set"],
+            r["program"],
             r["n"],
             r["rep"],
-            r["seed"],
+            r["seed"] if r["seed"] != "" else 0,
             r["cap"] if r["cap"] != "" else 0,
         )
     )
-    if not rows:
-        raise MissingResults(f"{results / experiment}/<set>/<n>/rep<r>_seed<s>.json")
-    if no_peak and experiment not in warned_no_peak:
-        warned_no_peak.add(experiment)
-        print(
-            f"make_tables: {experiment}: {no_peak} GPU reports have no gpu_memory_peak_mib"
-            " (written by an earlier vecme); their GPU memory is left blank",
-            file=sys.stderr,
-        )
     return pd.DataFrame(rows).replace("", np.nan).infer_objects()
 
 
@@ -368,35 +376,6 @@ def one_of(what: str):
     """Makes an aggregator for values that must agree:
     what they are -> (values -> the one value)."""
     return lambda values: one(set(values), what)
-
-
-def dipper_runs(results: Path) -> list[dict]:
-    """Reads DIPPER's runs (one GPU each): results -> records with tag, N, methods."""
-    return pd.read_json(
-        results / "baselines" / "dipper" / "runs.jsonl", lines=True, precise_float=True
-    ).to_dict("records")
-
-
-def default_runs(results: Path) -> list[dict]:
-    """Reads FastTree and VeryFastTree in their default pipelines on the PASTA-tree datasets:
-    -> one record per run.
-
-    Runs started from our tree (method names ending in -fromP2V) are left out.
-    """
-    path = results / "baselines" / "default" / "runs.jsonl"
-    records = pd.read_json(path, lines=True, precise_float=True).to_dict("records")
-    for path in sorted((results / "baselines" / "default_100k").glob("*.json")):
-        records.append(json.loads(path.read_text()))
-    return [r for r in records if r["method"] in ALIAS]
-
-
-def yule_baseline_runs(results: Path) -> list[dict]:
-    """Reads FastTree and VeryFastTree on the random-tree (Yule) datasets:
-    results -> one record per run."""
-    paths = sorted((results / "baselines" / "default_yule").glob("*.json"))
-    if not paths:
-        raise MissingResults(f"{results}/baselines/default_yule/*.json")
-    return [dict(json.loads(p.read_text()), tag="yule10k") for p in paths]
 
 
 # ---- Formatting ----
@@ -457,8 +436,8 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
             "host_memory_mb": runs["host_memory_mb"],
             "gpu_memory_peak_mib": runs["gpu_memory_peak_mib"],
             "source_path": runs["source_path"],
-            "source_key": "vecme report",
-            "timing_scope": TIMING,
+            "source_key": "run record",
+            "timing_scope": runs["timing_scope"],
         }
     )
     aggregate = per_run.groupby(["dataset", "n"], sort=False).agg(
@@ -473,6 +452,7 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
         gpu_model=("gpu_model", one_of("GPU models")),
         cpu_threads=("cpu_threads", one_of("CPU thread counts")),
         source_paths=("source_path", "|".join),
+        timing_scope=("timing_scope", one_of("timing scopes")),
     )
     aggregate = aggregate.reset_index()
     aggregate.insert(2, "initialisation", "sample")
@@ -484,8 +464,7 @@ def scaling_rows(results: Path) -> tuple[pd.DataFrame, pd.DataFrame]:
     )
     aggregate.loc[at_base, "backbone_rf_pct_sd"] = pd.NA
     aggregate = aggregate.assign(
-        source_key="vecme report",
-        timing_scope=TIMING,
+        source_key="run record",
         large_scale_design=aggregate["n"].map(
             lambda n: "100k-backbone microclade expansion" if n >= SIZES_EXPANDED else ""
         ),
@@ -548,15 +527,10 @@ def table_random_tree(results: Path) -> Outputs:
         "FastTree ML",
         "VeryFastTree ML",
     ]
-    cpu = yule_baseline_runs(results)
-    dipper = [d for d in dipper_runs(results) if d["tag"] == "yule10k"]
-    others = [(ALIAS[d["method"]], d["N"], d["time"], d["rf_pct"]) for d in cpu]
-    others += [
-        ("DIPPER", d["N"], *(d["methods"]["DIPPER-GPU"][k] for k in ("time", "rf_pct")))
-        for d in dipper
-    ]
+    others = our_runs(results, "scaling", None)
+    others = others[(others["set"] == "yule10k") & (others["program"] != "vecme")]
     columns = ["method", "n", "time_s", "rf_pct"]
-    runs = pd.concat([ours.assign(method="P2V")[columns], pd.DataFrame(others, columns=columns)])
+    runs = pd.concat([ours[columns], others[columns]])
     check_runs(runs.assign(set="yule10k"), ["yule10k"], COMPARED, max(SIZES))
     means = runs.groupby(["method", "n"]).agg(every("mean"))
     table = method_grid(means, COMPARED, head, sorted(set(ours["n"])))
@@ -565,64 +539,47 @@ def table_random_tree(results: Path) -> Outputs:
 
 def table_maple(results: Path) -> Outputs:
     """Builds Table S5 (maple) and Fig. 3a's data: results -> {tableS5_maple.md, maple.tsv}."""
-    ours = our_runs(results, "pandemic").to_dict("records")
-    record = read_json(results / "baselines" / "maple" / "cmaple_benchmark_summary.json")
+    runs = our_runs(results, "pandemic", None)
+    runs = runs.assign(branch_length=runs["set"].str.removeprefix("cmaple_").astype(float))
     rows: list[dict] = []
-    for index, case in enumerate(record["simulated"]):
-        n, length = case["n_taxa"], case["branch_length"]
-        mine = [
-            r
-            for r in ours
-            if r["n"] == n and abs(float(r["set"].removeprefix("cmaple_")) - length) < 1e-12
-        ]
-        if len(mine) != 1:
-            raise MissingResults(f"{results}/pandemic/cmaple_{length}/{n}: {len(mine)} runs")
-        r = mine[0]
-        rows.append(
-            {
-                "n": n,
-                "mean_branch_length": length,
-                "method": "VecME",
-                "time_s": r["time_s"],
-                "rf_pct": r["evaluation"]["rf_all_pct"],
-                "resolved_rf_pct": r["evaluation"]["rf_res10_pct"],
-                "gpu_count": r["gpu_count"],
-                "cpu_threads": r["cpu_threads"],
-                "host_memory_mb": r["host_memory_mb"],
-                "gpu_model": r["gpu_model"],
-                "representative_cap": r["cap"],
-                "exact_check_eta": "",
-                "source_path": r["source_path"],
-                "source_key": "vecme report; .eval.json",
-                "timing_scope": TIMING,
-                "hardware_note": "",
-                "resolved_metric": "fraction of true splits missing among branches >=1 expected substitution",
-            }
-        )
-        for name, key in (("CMAPLE", "cmaple"), ("MAPLE", "maple")):
-            m = case[key]
+    for length, n in sorted(set(zip(runs["branch_length"], runs["n"]))):
+        case = runs[(runs["branch_length"] == length) & (runs["n"] == n)]
+        for name, program in (
+            ("VecME", "vecme"),
+            ("CMAPLE", "cmaple_published"),
+            ("MAPLE", "maple_published"),
+        ):
+            mine = case[case["program"] == program]
+            if len(mine) != 1:
+                raise MissingResults(
+                    f"{results}/pandemic/{case['set'].iloc[0]}/{program}/{n}: {len(mine)} runs"
+                )
+            r = mine.iloc[0]
+            ours = program == "vecme"
             rows.append(
                 {
                     "n": n,
                     "mean_branch_length": length,
                     "method": name,
-                    "time_s": m["time_s"],
-                    "rf_pct": m["rf_all_pct"],
-                    "resolved_rf_pct": m["rf_res10_pct"],
-                    "gpu_count": 0,
-                    "cpu_threads": "",
-                    "host_memory_mb": m["ram_mb"],
-                    "gpu_model": "",
-                    "representative_cap": "",
+                    "time_s": r["time_s"],
+                    "rf_pct": r["rf_pct"],
+                    "resolved_rf_pct": r["resolved_rf_pct"],
+                    "gpu_count": r["gpu_count"],
+                    # whole numbers: the other programs' blanks make their columns floats
+                    "cpu_threads": int(r["cpu_threads"]) if ours else "",
+                    "host_memory_mb": r["host_memory_mb"],
+                    "gpu_model": r["gpu_model"] if ours else "",
+                    "representative_cap": int(r["cap"]) if ours else "",
                     "exact_check_eta": "",
-                    "source_path": "baselines/maple/cmaple_benchmark_summary.json",
-                    "source_key": f"simulated[{index}].{key}",
-                    "timing_scope": (
-                        "archived internal Runtime"
-                        if name == "CMAPLE"
-                        else "archived process wall time"
+                    "source_path": r["source_path"],
+                    "source_key": "run record",
+                    "timing_scope": r["timing_scope"],
+                    "hardware_note": (
+                        ""
+                        if ours
+                        else "archived CPU benchmark; CPU model/thread allocation not established "
+                        "locally"
                     ),
-                    "hardware_note": "archived CPU benchmark; CPU model/thread allocation not established locally",
                     "resolved_metric": "fraction of true splits missing among branches >=1 expected substitution",
                 }
             )
@@ -648,9 +605,9 @@ def table_maple(results: Path) -> Outputs:
 def table_bootstrap(results: Path) -> Outputs:
     """Builds Table S6 (bootstrap): results -> {tableS6_bootstrap.md}."""
     folder = results / "calibration"
-    data = read_json(folder / "rnasim_bootstrap_calibration_summary.json")
-    y = read_json(folder / "calibration_1000000.json")
-    pandemic = read_json(folder / "maple_bootstrap_calibration_summary.json")
+    data = read_json(folder / RNASIM_SUMMARY)
+    y = read_json(folder / RANDOM_TREE_SUMMARY)
+    pandemic = read_json(folder / PANDEMIC_SUMMARY)
     rows: list[dict] = []
     sizes = [(100000, "N100k"), (1000000, "N1M")]
     for n, prefix in sizes:
@@ -672,7 +629,7 @@ def table_bootstrap(results: Path) -> Outputs:
                         m["mean_true_transfer_pct"] if kind == "boot" else ""
                     ),
                     "mean_exact_truth_pct": m["mean_correct_pct"] if kind == "boot" else "",
-                    "source_path": "calibration/rnasim_bootstrap_calibration_summary.json",
+                    "source_path": f"calibration/{RNASIM_SUMMARY}",
                     "source_key": f"{prefix}_{kind}",
                     "replicate_count_source": "paper/run_calibration.py",
                     "interpretation": "transfer agreement is not probability of an entire split being correct",
@@ -692,7 +649,7 @@ def table_bootstrap(results: Path) -> Outputs:
                 "mean_exact_support_pct": m["mean_exact_pct"],
                 "mean_truth_transfer_pct": y["mean_true_transfer_pct"] if is_boot else "",
                 "mean_exact_truth_pct": 100.0 - y["wrong_pct"] if is_boot else "",
-                "source_path": "calibration/calibration_1000000.json",
+                "source_path": f"calibration/{RANDOM_TREE_SUMMARY}",
                 "source_key": "top level" if is_boot else "repeat",
                 "replicate_count_source": "paper/run_calibration.py",
                 "interpretation": "independent lineages: no sequences added by expansion",
@@ -728,7 +685,7 @@ def table_bootstrap(results: Path) -> Outputs:
                     ),
                     "mean_truth_transfer_pct": entry["true_tbe_pct"] if is_boot else "",
                     "mean_exact_truth_pct": entry["true_exact_pct"] if is_boot else "",
-                    "source_path": "calibration/maple_bootstrap_calibration_summary.json",
+                    "source_path": f"calibration/{PANDEMIC_SUMMARY}",
                     "source_key": f"{key_name}.{kind}",
                     "replicate_count_source": "paper/run_calibration.py",
                     "interpretation": "distinguishes mutated splits from zero-mutation pandemic polytomies",
@@ -791,49 +748,38 @@ def table_calibration(results: Path) -> Outputs:
 
 def table_baseline_10k(results: Path) -> Outputs:
     """Builds Table S8 (baseline_10k): results -> {tableS8_baseline_10k.md}."""
-    ours = {"sample": our_runs(results, "scaling"), "random": our_runs(results, "random_start")}
-    dipper = dipper_runs(results)
+    sample, random = our_runs(results, "scaling", None), our_runs(results, "random_start", None)
     cases = [
-        ("VecME sample", "sample", "sample"),
-        ("VecME random", "random", "supplied random tree"),
-        ("DIPPER", "DIPPER-GPU", "de novo"),
-        ("FastTree ME", "FastTree-ME", "supplied random tree"),
-        ("VeryFastTree ME", "VFT-ME", "supplied random tree"),
-        ("FastTree ML", "FastTree-ML", "supplied random tree"),
-        ("VeryFastTree ML", "VFT-ML", "supplied random tree"),
+        ("VecME sample", sample, "vecme", "sample"),
+        ("VecME random", random, "vecme", "random"),
+        ("DIPPER", sample, "dipper", "de novo"),
+        ("FastTree ME", random, "fasttree_me", "supplied random tree"),
+        ("VeryFastTree ME", random, "veryfasttree_me", "supplied random tree"),
+        ("FastTree ML", random, "fasttree_ml", "supplied random tree"),
+        ("VeryFastTree ML", random, "veryfasttree_ml", "supplied random tree"),
     ]
     runs: list[tuple] = []  # (dataset, method, time, RF, CPU threads, GPUs, source) per run
+    columns = ["time_s", "rf_pct", "cpu_threads", "gpu_count", "source_path", "timing_scope"]
     for tag, label in DATASETS.items():
-        sources = {
-            "DIPPER-GPU": [
-                (f"baselines/dipper/runs.jsonl[{tag},N=10000,rep={d['rep']}]", d)
-                for d in dipper
-                if d["tag"] == tag and d["N"] == 10000
-            ],
-            "": [
-                (str(p.relative_to(results)), json.loads(p.read_text()))
-                for p in sorted(
-                    (results / "baselines" / "random_start").glob(f"{tag}_N10000_rep*.json")
-                )
-            ],
-        }
-        for method, key, _ in cases:
-            found = len(runs)
-            if key in ours:
-                mine = ours[key][(ours[key]["set"] == tag) & (ours[key]["n"] == 10000)]
-                columns = ["time_s", "rf_pct", "cpu_threads", "gpu_count", "source_path"]
-                runs += [(label, method, *r) for r in mine[columns].itertuples(index=False)]
-            for source, data in sources.get(key, sources[""]) if key not in ours else []:
-                if key in data["methods"]:
-                    m = data["methods"][key]
-                    threads = m.get("cpu_cores", data.get("cpu_cores", pd.NA))
-                    gpu_count = m.get("n_gpus", 1 if key == "DIPPER-GPU" else 0)
-                    runs.append((label, method, m["time"], m["rf_pct"], threads, gpu_count, source))
-            if len(runs) == found:
+        for method, frame, program, _ in cases:
+            mine = frame[
+                (frame["set"] == tag) & (frame["n"] == 10000) & (frame["program"] == program)
+            ]
+            if mine.empty:
                 raise MissingResults(f"baseline_10k: no {method} runs on {tag} at 10,000 leaves")
+            runs += [(label, method, *r) for r in mine[columns].itertuples(index=False)]
     frame = pd.DataFrame(
         runs,
-        columns=["dataset", "method", "time", "rf_pct", "cpu_threads", "gpu_count", "source_path"],
+        columns=[
+            "dataset",
+            "method",
+            "time",
+            "rf_pct",
+            "cpu_threads",
+            "gpu_count",
+            "source_path",
+            "timing_scope",
+        ],
     )
     rows = frame.groupby(["dataset", "method"], sort=False, as_index=False).agg(
         n_replicates=("time", "size"),
@@ -844,17 +790,13 @@ def table_baseline_10k(results: Path) -> Outputs:
         gpu_count=("gpu_count", one_of("GPU counts")),
         cpu_threads=("cpu_threads", one_of("CPU thread counts")),
         source_paths=("source_path", "|".join),
+        timing_scope=("timing_scope", one_of("timing scopes")),
     )
-    keys = {method: key for method, key, _ in cases}
+    programs = {method: program for method, _, program, _ in cases}
     rows.insert(1, "n", 10000)
-    rows.insert(3, "initialisation", rows["method"].map({m: i for m, _, i in cases}))
+    rows.insert(3, "initialisation", rows["method"].map({m: i for m, _, _, i in cases}))
     rows = rows.assign(
-        source_key=rows["method"].map(
-            lambda m: "vecme report" if keys[m] in ours else f"methods.{keys[m]}"
-        ),
-        timing_scope=rows["method"].map(
-            lambda m: TIMING if keys[m] in ours else "archived comparator process wall time"
-        ),
+        source_key="run record",
         interpretation="CPU ME/ML and random VecME are random-start search stress tests; "
         "hardware differs",
         sd_definition="sample SD (ddof=1)",
@@ -883,10 +825,9 @@ def table_baseline_10k(results: Path) -> Outputs:
 def table_comparators(results: Path) -> Outputs:
     """Builds Table S7 (comparators): results -> {tableS7_comparators.md}."""
     sizes_max = BACKBONE_SIZE
-    ours = our_runs(results, "scaling")
-    ours = ours[ours["set"].isin(list(DATASETS)) & (ours["n"] <= sizes_max)]
-    dipper = [d for d in dipper_runs(results) if d["tag"] in DATASETS and d["N"] <= sizes_max]
-    cpu = [r for r in default_runs(results) if r["tag"] in DATASETS and r["N"] <= sizes_max]
+    every_run = our_runs(results, "scaling", None)
+    every_run = every_run[every_run["set"].isin(list(DATASETS)) & (every_run["n"] <= sizes_max)]
+    ours = every_run[every_run["program"] == "vecme"]
     head = [
         "VecME",
         "DIPPER",
@@ -895,11 +836,7 @@ def table_comparators(results: Path) -> Outputs:
         "FastTree ML",
         "VeryFastTree ML",
     ]
-    gpu = [d["methods"]["DIPPER-GPU"] for d in dipper]
-    others = [(d["tag"], "DIPPER", d["N"], m["time"], m["rf_pct"]) for d, m in zip(dipper, gpu)]
-    others += [(r["tag"], ALIAS[r["method"]], r["N"], r["time"], r["rf_pct"]) for r in cpu]
-    columns = ["set", "method", "n", "time_s", "rf_pct"]
-    runs = pd.concat([ours.assign(method="P2V")[columns], pd.DataFrame(others, columns=columns)])
+    runs = every_run[["set", "method", "n", "time_s", "rf_pct"]]
     check_runs(runs, list(DATASETS), COMPARED, sizes_max)
     means = runs.groupby(["set", "method", "n"]).agg(every("mean"))
     tables = []
@@ -926,28 +863,35 @@ def table_scaling_methods(results: Path) -> Outputs:
         "host_memory_mb",
         "gpu_memory_peak_mib",
     ]
-    ours = our_runs(results, "scaling").rename(columns={"set": "dataset", "source_path": "source"})
-    ours = ours.assign(method="P2V")[[*columns, "source"]]
-    others = []
-    for d in dipper_runs(results):
-        m = d["methods"]["DIPPER-GPU"]
-        if m.get("rf", -1) < 0 or "rf_pct" not in m:
-            raise MissingResults(f"baselines/dipper/runs.jsonl: no RF for {d['tag']} at {d['N']:,}")
-        row = (d["tag"], "DIPPER", d["N"], m["time"], m["rf_pct"], m["peak_ram_mb"])
-        others.append((*row, m.get("gpu_vram_mb", pd.NA), "baselines/dipper/runs.jsonl"))
-    for r in default_runs(results) + yule_baseline_runs(results):
-        row = (r["tag"], ALIAS[r["method"]], r["N"], r["time"], r["rf_pct"], r["peak_ram_mb"])
-        others.append((*row, pd.NA, "baselines"))
-    others = pd.DataFrame(others, columns=[*columns, "source"])
-    runs = pd.concat([ours, others])
+    runs = our_runs(results, "scaling", None).rename(
+        columns={"set": "dataset", "source_path": "source"}
+    )
+    runs = runs[[*columns, "source"]]
     check_runs(runs.rename(columns={"dataset": "set"}), list(SET_SIZES), COMPARED, max(SIZES))
     return {"scaling_methods.tsv": runs}
+
+
+def table_scaling_host_memory(results: Path) -> Outputs:
+    """Collects Figs S1c-S3c's data: the peak host memory of every method's runs on the simulated
+    sets, VecME's from the released program (scaling_release, one run per size), which reads the
+    FASTA itself; the runs before 0.1.0 read a file packed beforehand by another program:
+    results -> {scaling_host_memory.tsv}."""
+    others = our_runs(results, "scaling", None)
+    others = others[others["program"] != "vecme"]
+    ours = our_runs(results, "scaling_release")
+    expected = {(s, n) for s, sizes in SET_SIZES.items() for n in sizes}
+    if missing := sorted(expected - set(zip(ours["set"], ours["n"]))):
+        raise MissingResults(f"scaling_host_memory: no scaling_release run of {missing}")
+    runs = pd.concat([others, ours]).rename(columns={"set": "dataset", "source_path": "source"})
+    return {"scaling_host_memory.tsv": runs[["dataset", "method", "n", "host_memory_mb", "source"]]}
 
 
 def table_silva_support(results: Path) -> Outputs:
     """Builds Table S14 (silva_support) and Fig. 4b's data:
     results -> {tableS14_silva_support.md, silva_support.tsv}."""
-    path = one_file(results / "silva", "silva144_dedup_tbe_B*_quantiles.json")
+    path = one_file(
+        run_folder(results, "silva", "silva144", "vecme"), "silva144_dedup_tbe_B*_quantiles.json"
+    )
     data = read_json(path)
     rows: list[dict] = []
     for index, b in enumerate(data["bins"]):
@@ -1001,7 +945,8 @@ def table_silva_clades(results: Path) -> Outputs:
     A clade's path is its best node and its ancestors up to the root,
     each with the branch above it (length, TBE and leaves below).
     """
-    bio = read_json(one_file(results / "silva", "silva144_real_biology_B*.json"))
+    vecme = run_folder(results, "silva", "silva144", "vecme")
+    bio = read_json(one_file(vecme, "silva144_real_biology_B*.json"))
     clades, paths = [], []
     for section, rank in (
         ("domains", "domain"),
@@ -1050,7 +995,8 @@ def table_silva_organelles(results: Path) -> Outputs:
     SILVA files chloroplasts and mitochondria under Bacteria;
     the other bacteria are the rest of Bacteria.
     """
-    bio = read_json(one_file(results / "silva", "silva144_real_biology_B*.json"))
+    vecme = run_folder(results, "silva", "silva144", "vecme")
+    bio = read_json(one_file(vecme, "silva144_real_biology_B*.json"))
     if "eukaryota_clade_breakdown" not in bio:
         raise MissingResults("silva144_real_biology: no eukaryota_clade_breakdown")
     e = bio["eukaryota_clade_breakdown"]
@@ -1094,10 +1040,12 @@ def table_silva_organelles(results: Path) -> Outputs:
 def table_silva_gtdb(results: Path) -> Outputs:
     """Builds Table S15 (silva_gtdb) and Fig. 4c's data:
     results -> {tableS15_silva_gtdb.md, silva_gtdb.tsv}."""
-    record = read_json(results / "silva" / "gtdb_labelled_scores.json")
+    record = read_json(results / "silva" / "silva144" / "gtdb_labelled_scores.json")
     out = record["trees"]
     if missing := [tag for tag in GTDB_TREES if tag not in out]:
-        raise MissingResults(f"silva/gtdb_labelled_scores.json: no scores for {', '.join(missing)}")
+        raise MissingResults(
+            f"silva/silva144/gtdb_labelled_scores.json: no scores for {', '.join(missing)}"
+        )
     ranks = [rank.capitalize() for rank in RANKS[1:6]]
     table = pd.DataFrame(
         [
@@ -1127,34 +1075,31 @@ def table_silva_gtdb(results: Path) -> Outputs:
 def table_seqlen(results: Path) -> Outputs:
     """Builds Table S9 (seqlen): results -> {tableS9_seqlen.md}.
 
-    RF columns from our runs (10,000 sites: the scaling runs on JC10k);
-    length from the exact rescoring.
+    Per number of sites, at 10,000 sequences: the RF error, and the relative length difference to
+    the true tree from the exact rescoring (in units of 10^-6), both from the same seqlen runs.
     """
     sites = {"jc10k": 10_000, "jc100k": 100_000, "jc1000k": 1_000_000}
-    exact = pd.read_json(
-        results / "seqlen" / "diagnose_10k_sequences.jsonl", lines=True, precise_float=True
+    seqlen = our_runs(results, "seqlen")
+    runs = seqlen[seqlen["n"] == 10000]
+    runs = runs.assign(
+        length=1e6
+        * (runs["scored_length"] - runs["true_scored_length"])
+        / runs["true_scored_length"]
     )
-    seqlen, scaling = our_runs(results, "seqlen"), our_runs(results, "scaling")
-    runs = pd.concat([seqlen, scaling[scaling["set"] == "jc10k"]])
     rows = []
     for tag, label in sites.items():
-        small = runs.loc[(runs["set"] == tag) & (runs["n"] == 10000), "rf_pct"]
-        big = seqlen.loc[(seqlen["set"] == tag) & (seqlen["n"] == 100000), "rf_pct"]
-        ppm = exact.loc[exact["tag"] == tag, "ours_minus_true_ppm"]
-        if small.empty or ppm.empty:
-            raise MissingResults(f"seqlen: {tag} at 10,000 sequences")
+        mine = runs[runs["set"] == tag]
+        if mine.empty or mine["length"].isna().any():
+            raise MissingResults(f"seqlen: {tag} at 10,000 sequences, with exact lengths")
         rows.append(
             {
                 "Sites": label,
-                "Normalised RF distance (%), 10,000 sequences": every("mean")(small),
-                "Length minus true (ppm)": every("mean")(ppm),
-                "Shorter than truth": f"{(ppm < 0).sum()}/{len(ppm)}",
-                "Normalised RF distance (%), 100,000 sequences": every("mean")(big),
-                "Runs, 100,000 sequences": len(big),
+                "Normalised RF distance (%)": every("mean")(mine["rf_pct"]),
+                "Length diff. (×10⁻⁶)": every("mean")(mine["length"]),
+                "Shorter than truth": f"{(mine['length'] < 0).sum()}/{len(mine)}",
             }
         )
-    decimals = {"Normalised RF distance (%), 10,000 sequences": 2, "Length minus true (ppm)": 0}
-    decimals["Normalised RF distance (%), 100,000 sequences"] = 2
+    decimals = {"Normalised RF distance (%)": 2, "Length diff. (×10⁻⁶)": 0}
     return {"tableS9_seqlen.md": rounded(pd.DataFrame(rows), decimals)}
 
 
@@ -1162,14 +1107,16 @@ def table_representatives(results: Path) -> Outputs:
     """Builds Table S1 (representative_sensitivity):
     results -> {tableS1_representative_sensitivity.md}.
 
-    Per dataset, size and cap P: RF to the true tree,
-    the scored BME length minus that of the P = 64 tree of the same replicate,
-    RF to that tree, and the search time (starting tree and rounds, no branch lengths).
+    Per dataset, size and cap P, over each replicate's first seed: RF to the true tree, the
+    scored BME length minus that of the P = 64 tree of the same replicate and seed, and RF to
+    that tree. The second P = 64 run of a replicate (another seed) is not part of the rows.
     """
     runs = our_runs(results, "representatives")
-    # the reference of a replicate: the last of its P = 64 runs in run order (the second seed)
+    # each replicate's sweep: its first seed; the second seed has a P = 64 run only
+    runs = runs[runs["seed"] == runs.groupby(["set", "n", "rep"])["seed"].transform("min")]
     reference = runs.loc[runs["cap"] == 64, ["set", "n", "rep", "scored_length"]]
-    reference = reference.drop_duplicates(["set", "n", "rep"], keep="last")
+    if reference.duplicated(["set", "n", "rep"]).any():
+        raise SystemExit("representatives: more than one P = 64 run of a replicate and seed")
     runs = runs.merge(reference, on=["set", "n", "rep"], how="left", suffixes=("", "_ref"))
     runs["delta"] = runs["scored_length"] - runs["scored_length_ref"]
 
@@ -1185,8 +1132,6 @@ def table_representatives(results: Path) -> Outputs:
                 delta_sd=("delta", every("std")),
                 rf_vs=("rf_vs_cap64_pct", all_or_none("mean")),
                 rf_vs_sd=("rf_vs_cap64_pct", all_or_none("std")),
-                time=("topology_time_s", every("mean")),
-                time_sd=("topology_time_s", every("std")),
             )
         )
         groups.append(group.assign(dataset=label))
@@ -1206,23 +1151,33 @@ def table_representatives(results: Path) -> Outputs:
         "delta_sd": "ΔL SD",
         "rf_vs": "Normalised RF distance vs P = 64 (%)",
     }
-    names |= {
-        "rf_vs_sd": "Normalised RF distance vs P = 64 SD",
-        "time": "Time (s)",
-        "time_sd": "Time SD",
-    }
+    names |= {"rf_vs_sd": "Normalised RF distance vs P = 64 SD"}
     table = table.rename(columns=names)[list(names.values())]
-    decimals = dict.fromkeys(list(names.values())[3:9], 3) | {"Time (s)": 1, "Time SD": 1}
+    decimals = dict.fromkeys(list(names.values())[3:9], 3)
     return {"tableS1_representative_sensitivity.md": rounded(table, decimals)}
 
 
+def fastme_cases(results: Path) -> list[dict]:
+    """Reads the FastME comparison's case records: results -> one record per case,
+    ordered by set, size and replicate."""
+    # rep<r>.json; rep<r>_b200.json holds the same case's runs on one B200
+    paths = sorted(p for p in (results / "fastme").glob("*/*/rep*.json") if CASE.fullmatch(p.stem))
+    if not paths:
+        raise MissingResults(f"{results}/fastme/<set>/<n>/rep<r>.json")
+    records = [json.loads(p.read_text()) for p in paths]
+    return sorted(records, key=lambda c: (c["tag"], c["n"], c["rep"]))
+
+
 def table_fastme(results: Path) -> Outputs:
-    """Builds Table S3 (fastme): results -> {tableS3_fastme.md}."""
-    rows = pd.read_json(results / "fastme" / "cases.jsonl", lines=True, precise_float=True).to_dict(
-        "records"
-    )
+    """Builds Table S3 (fastme): results -> {tableS3_fastme.md}.
+
+    Per start tree, dataset and size: mean times, the replicates in which our tree is at least as
+    short, and the relative length difference and SPR gain (mean and SD, in units of 10^-6).
+    Our times also on one B200 GPU, from the same cases' records rep<r>_b200.json.
+    """
+    rows = fastme_cases(results)
     order = list(FASTME_SETS)
-    ppm = 1e6
+    per_million = 1e6
 
     arms = (("sample", "own"), ("rand", "same random"))
 
@@ -1236,66 +1191,86 @@ def table_fastme(results: Path) -> Outputs:
         if expected(arm, r["n"]) and not isinstance(r[arm], dict)
     ]
     if missing:
-        raise MissingResults(f"fastme/cases.jsonl: no FastME comparison for {'; '.join(missing)}")
+        raise MissingResults(f"fastme: no FastME comparison for {'; '.join(missing)}")
+    # FastME's time to the tree scored: all its runs (fastme_total_s, recorded by run_fastme)
+    untimed = [
+        f"{r['tag']} {r['n']:,} rep {r['rep']} ({arm})"
+        for r in rows
+        for arm, _ in arms
+        if expected(arm, r["n"]) and "fastme_total_s" not in r[arm]
+    ]
+    if untimed:
+        raise MissingResults(
+            f"fastme: no fastme_total_s for {untimed[0]} and {len(untimed) - 1} more"
+        )
+    # Our runs of the same cases on one B200 GPU: (arm, set, size, replicate) -> solver entry
+    b200 = {
+        (arm, r["tag"], r["n"], r["rep"]): r[arm]["solver"]
+        for p in sorted((results / "fastme").glob("*/*/rep*_b200.json"))
+        for r in [json.loads(p.read_text())]
+        for arm, _ in arms
+        if isinstance(r.get(arm), dict)
+    }
+    if absent := [
+        f"{r['tag']} {r['n']:,} rep {r['rep']} ({arm})"
+        for r in rows
+        for arm, _ in arms
+        if expected(arm, r["n"]) and (arm, r["tag"], r["n"], r["rep"]) not in b200
+    ]:
+        raise MissingResults(f"fastme: no B200 run (rep<r>_b200.json) for {'; '.join(absent)}")
     cases = []
     for rank, (arm, start) in enumerate(arms):
         for r in rows:
             if not expected(arm, r["n"]):
                 continue
             x = r[arm]
+            other = b200[(arm, r["tag"], r["n"], r["rep"])]
             cases.append(
                 {
                     "Start tree": start,
                     "Dataset": FASTME_SETS[r["tag"]],
                     "N": r["n"],
                     "rank": (rank, order.index(r["tag"]), r["n"]),
-                    "length": ppm * x["rel_diff"],
-                    "shorter": 100 * (x["L"] <= x["L_fastme"] * (1 + 1e-12)),
-                    "rf_fastme": x["rf_truth_fastme"],
-                    "rf_ours": x["rf_truth"],
-                    "spr": ppm * max(0.0, x["spr"]["rel_gain"]),
-                    "time_fastme": x["fastme_wall_s"],
+                    "time_fastme": x["fastme_total_s"],
                     "time_ours": x["solver"]["wall_s"],
+                    "gpu": short_gpu(x["solver"]["gpu_name"]),
+                    "time_b200": other["wall_s"],
+                    "gpu_b200": short_gpu(other["gpu_name"]),
+                    "shorter": x["L"] <= x["L_fastme"] * (1 + 1e-12),
+                    "length": per_million * x["rel_diff"],
+                    "spr": per_million * max(0.0, x["spr"]["rel_gain"]),
                 }
             )
     cases = pd.DataFrame(cases).sort_values("rank", kind="stable")
+    ours = f"VecME time, {one(set(cases['gpu']), 'GPU models')} (s)"
+    ours_b200 = f"VecME time, {one(set(cases['gpu_b200']), 'GPU models')} (s)"
     table = cases.groupby(["Start tree", "Dataset", "N"], sort=False, as_index=False).agg(
         **{
-            "Replicates": ("length", "size"),
-            "Length diff. (ppm)": ("length", every("mean")),
-            "Length SD": ("length", every("std")),
-            "Ours ≤ FastME (%)": ("shorter", every("mean")),
-            "Normalised RF distance, FastME (%)": ("rf_fastme", every("mean")),
-            "Normalised RF distance, FastME SD": ("rf_fastme", every("std")),
-            "Normalised RF distance, ours (%)": ("rf_ours", every("mean")),
-            "Normalised RF distance, ours SD": ("rf_ours", every("std")),
-            "SPR gain (ppm)": ("spr", every("mean")),
+            "FastME time (s)": ("time_fastme", every("mean")),
+            ours: ("time_ours", every("mean")),
+            ours_b200: ("time_b200", every("mean")),
+            "VecME ≤ FastME": ("shorter", lambda s: f"{int(s.sum())}/{len(s)}"),
+            "Length diff. (×10⁻⁶)": ("length", every("mean")),
+            "Length diff. SD": ("length", every("std")),
+            "SPR gain (×10⁻⁶)": ("spr", every("mean")),
             "SPR gain SD": ("spr", every("std")),
-            "Time FastME (s)": ("time_fastme", every("mean")),
-            "Time FastME SD": ("time_fastme", every("std")),
-            "Time ours (s)": ("time_ours", every("mean")),
-            "Time ours SD": ("time_ours", every("std")),
         }
     )
-    decimals = {"Length diff. (ppm)": 1, "Length SD": 1, "Ours ≤ FastME (%)": 0}
-    decimals |= dict.fromkeys(table.columns[7:13], 2)
-    decimals |= {"Time FastME (s)": 0, "Time FastME SD": 0, "Time ours (s)": 2, "Time ours SD": 2}
+    decimals = {"FastME time (s)": 1, ours: 2, ours_b200: 2}
+    spread = ["Length diff. (×10⁻⁶)", "Length diff. SD", "SPR gain (×10⁻⁶)", "SPR gain SD"]
+    decimals |= dict.fromkeys(spread, 2)
     return {"tableS3_fastme.md": rounded(table, decimals)}
 
 
 def table_fastme_cases(results: Path) -> Outputs:
     """Builds Fig. 2b's data, one row per alignment of the FastME comparison,
     each program from its own start tree: results -> {fastme_cases.tsv}."""
-    rows = pd.read_json(results / "fastme" / "cases.jsonl", lines=True, precise_float=True).to_dict(
-        "records"
-    )
+    rows = fastme_cases(results)
     missing = [
         f"{r['tag']} {r['n']:,} rep {r['rep']}" for r in rows if not isinstance(r["sample"], dict)
     ]
     if missing:
-        raise MissingResults(
-            f"fastme/cases.jsonl: no own-start comparison for {'; '.join(missing)}"
-        )
+        raise MissingResults(f"fastme: no own-start comparison for {'; '.join(missing)}")
     cases = pd.DataFrame(
         {
             "dataset": [FASTME_SETS[r["tag"]] for r in rows],
@@ -1308,13 +1283,13 @@ def table_fastme_cases(results: Path) -> Outputs:
     if blank := [
         f"{c.dataset} {c.n:,} rep {c.rep}" for c in cases[cases.isna().any(axis=1)].itertuples()
     ]:
-        raise MissingResults(f"fastme/cases.jsonl: no RF error for {'; '.join(blank)}")
+        raise MissingResults(f"fastme: no RF error for {'; '.join(blank)}")
     return {"fastme_cases.tsv": cases}
 
 
 def table_gtr_fit(results: Path) -> Outputs:
     """Builds Table S2 (gtr_fit): results -> {tableS2_gtr_fit.md}."""
-    rows = pd.read_csv(results / "gtr_fit" / "recovery.tsv", sep="\t")
+    rows = pd.read_csv(one_file(results / "gtr_fit", "*/*/*/recovery.tsv"), sep="\t")
 
     fits = rows.groupby(["alpha_true", "sites", "target_p"], as_index=False).agg(
         median=("alpha_hat", every("median")),
@@ -1339,9 +1314,9 @@ def table_gtr_fit(results: Path) -> Outputs:
 def table_viridian(results: Path) -> Outputs:
     """Builds Tables S11-S13 (viridian_*) and the data of Figs 3c, S5:
     results -> their .md and .tsv."""
-    s = read_json(results / "viridian" / "summary.json")
+    s = read_json(results / VIRIDIAN_RESULTS / "vecme" / "summary.json")
     # read as text: the record goes on unchanged as the figures' data
-    path = results / "viridian" / "resolution_by_month.tsv"
+    path = results / VIRIDIAN_RESULTS / "vecme" / "resolution_by_month.tsv"
     months = pd.read_csv(path, sep="\t", dtype=str, keep_default_na=False)
     out: Outputs = {}
 
@@ -1439,62 +1414,61 @@ def table_viridian(results: Path) -> Outputs:
 
 
 def table_viridian_time(results: Path) -> Outputs:
-    """Collects Fig. 3b's data: the time to a tree of the Viridian genomes. Our runs: the tree step
-    on one GPU and the recorded runs on one and eight B200 GPUs, timed as the paper times its runs
-    (start tree, search, branch lengths); CMAPLE's wall time; MAPLE's as reported:
-    results -> {viridian_time.tsv}."""
+    """Collects Fig. 3b's data: the time to a tree of the Viridian genomes, each run timed as
+    run_time gives it (timing_scope). Our runs: the tree step on one GPU and the recorded runs on one
+    and eight B200 GPUs; CMAPLE; MAPLE as reported: results -> {viridian_time.tsv}."""
     paths = {
-        "our tree": results / "viridian" / "tree.json",
-        "B200 runs": results / B200_VIRIDIAN,
+        "our tree": results / VIRIDIAN_TREE,
         "CMAPLE": results / CMAPLE_VIRIDIAN,
-    }
+    } | {f"B200 run {Path(p).stem}": results / p for p in B200_VIRIDIAN}
     if missing := [f"{name} ({path})" for name, path in paths.items() if not path.exists()]:
         raise MissingResults(f"viridian_time: no {', '.join(missing)}")
     ours, cmaple = read_json(paths["our tree"]), read_json(paths["CMAPLE"])
-    b200 = [json.loads(line)["record"] for line in paths["B200 runs"].read_text().splitlines()]
-    details = ours["details"]
-    genomes = [details["input"]["sequences"], cmaple["genomes"], *(r["N"] for r in b200)]
-    if not b200 or set(genomes) != {VIRIDIAN_GENOMES}:
+    b200 = [read_json(results / p) for p in B200_VIRIDIAN]
+    genomes = [ours["sequences"], cmaple["sequences"], *(r["sequences"] for r in b200)]
+    if set(genomes) != {VIRIDIAN_GENOMES}:
         raise MissingResults(
             f"viridian_time: runs not all on {VIRIDIAN_GENOMES:,} genomes: {genomes}"
         )
-    gpus = {short_gpu(d.split(": ", 1)[1]) for d in details["devices"] if d.startswith("GPU ")}
-    if details["settings"]["accelerator"] != "gpu" or len(gpus) != 1:
+    gpus = {short_gpu(g) for g in ours["hardware"]["gpus"]}
+    if len(gpus) != 1:
         raise MissingResults(
-            f"viridian_time: our run is not on one GPU model: {details['devices']}"
+            f"viridian_time: our run is not on one GPU model: {ours['hardware']['gpus']}"
         )
-    stages = details["time"]
     rows = [
         {
             "program": "VecME",
-            "units": len(details["devices"]),
+            "units": len(ours["hardware"]["gpus"]),
             "unit": "GPU",
             "model": gpus.pop(),
-            "cpu_threads": threads_of(paths["our tree"], details),
-            "time_s": stages["start_tree"] + stages["search"] + stages["branch_lengths"],
+            "cpu_threads": ours["hardware"]["cpu_threads"],
+            "time_s": run_time(ours)[0],
+            "timing_scope": run_time(ours)[1],
             "source": "measured",
         }
     ]
     rows += [
         {
             "program": "VecME",
-            "units": r["n_gpus"],
+            "units": len(r["hardware"]["gpus"]),
             "unit": "GPU",
-            "model": short_gpu(r["gpu_name"]),
-            "cpu_threads": r["cpu_threads"],
-            "time_s": r["dt_mb_gpu"] + r["dt_bl_gpu"],  # start tree and search, branch lengths
+            "model": short_gpu(r["hardware"]["gpus"][0]),
+            "cpu_threads": r["hardware"]["cpu_threads"],
+            "time_s": run_time(r)[0],
+            "timing_scope": run_time(r)[1],
             "source": "measured",
         }
-        for r in sorted(b200, key=lambda r: r["n_gpus"])
+        for r in sorted(b200, key=lambda r: len(r["hardware"]["gpus"]))
     ]
     rows += [
         {
             "program": "CMAPLE",
-            "units": cmaple["threads"],
+            "units": cmaple["hardware"]["cpu_threads"],
             "unit": "CPU core",
-            "model": cmaple["cpu"],
-            "cpu_threads": cmaple["threads"],
-            "time_s": cmaple["wall_s"],
+            "model": cmaple["hardware"]["cpu"],
+            "cpu_threads": cmaple["hardware"]["cpu_threads"],
+            "time_s": run_time(cmaple)[0],
+            "timing_scope": run_time(cmaple)[1],
             "source": "measured",
         },
         {
@@ -1504,6 +1478,7 @@ def table_viridian_time(results: Path) -> Outputs:
             "model": MAPLE_VIRIDIAN_REPORTED["cpu"],
             "cpu_threads": MAPLE_VIRIDIAN_REPORTED["cores"],
             "time_s": MAPLE_VIRIDIAN_REPORTED["days"] * SECONDS_PER_DAY,
+            "timing_scope": "as reported",
             "source": "reported",
         },
     ]
@@ -1557,6 +1532,7 @@ TABLES = {
     "baseline_10k": table_baseline_10k,
     "comparators": table_comparators,
     "scaling_methods": table_scaling_methods,
+    "scaling_host_memory": table_scaling_host_memory,
     "silva_support": table_silva_support,
     "silva_clades": table_silva_clades,
     "silva_organelles": table_silva_organelles,

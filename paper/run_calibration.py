@@ -6,34 +6,41 @@ Inputs:  data/datasets/<set>/<n>/rep0.fa, rep0.true.nwk                         
          and the CMAPLE and MAPLE trees
          aln_100K_0.0001.maple.treefile, aln_100K_0.0001_wo_ref_tree.tree     (download_data.py)
 Options: --sets, --steps, --replicates, --bootstrap, --repeats, --accelerator, --devices,
-         --datasets-dir, --cmaple-dir, --results-dir, --vecme, --overwrite
+         --datasets-dir, --cmaple-dir, --results-dir, --work-dir, --vecme, --overwrite
 Flow:    each calibration set
          (RNASim 10^5 and 10^6, random tree 10^6, pandemic 10^5; random tree 10^7 on request)
            |
            v
-         ref      vecme -s <alignment> -m JC69 --no-dedup --seed 1 --report-full
+         ref      vecme -s <alignment> -m JC69 --no-dedup --report-full --seed 1
+                    -> rep0_seed1
          boot     vecme ... --seed 1 -b r-r                r = 1..64, one run each (--replicates)
+                    -> rep0_seed1_boot<rrr>
          seed     vecme ... --seed s --no-branch-lengths   s = 2..9: the search's noise alone
-           |      (each run skipped if its report exists;
+                    -> rep0_seed<s>
+           |      (each run skipped if its record exists;
            |      --no-dedup: every tree on every sequence, as in the paper)
            v
-         score    vecme -t ref.nwk --supports
+         score    vecme -t rep0_seed1.nwk --supports
            |      {boot.nwk, seed.nwk, the true tree; pandemic: CMAPLE's, MAPLE's tree}
-           |      (once every tree of the set exists;
+           |      (once every run of the set has its record;
            |      multifurcations of the other trees resolved as the paper did)
            v
          per-branch tables (columns of the paper's support_calibration) and their summaries
-Outputs: data/results/calibration/<set>/<n>/ref.{nwk,json}, boot<r>.{boottrees,json},
-         seed<s>.{nwk,json}
-         .../boot.nwk, seed.nwk                                   the replicate trees, one per line
-         .../ref.{boot,seed,vs_true,vs_cmaple,vs_maple}.{support.nwk,json}
-         .../<tag>_{boot,seed}_branches.tsv     node size p branch_length exact tbe delta_true
+Outputs: data/results/calibration/<set>/vecme/<n>/
+           <run>.{json,nwk}                     each run's record (data/results/README.md) and tree;
+                                                the reference's record has vs_true once scored
+           <tag>_{boot,seed}_branches.tsv       node size p branch_length exact tbe delta_true
                                                 correct true_transfer
                                                 (+ the same against the CMAPLE and MAPLE trees
                                                 for the pandemic set)
-         data/results/calibration/rnasim_bootstrap_calibration_summary.json,
-         maple_bootstrap_calibration_summary.json, calibration_<n>.json (random trees):
-         the paper's summaries
+         the paper's summaries, next to the runs they cover:
+           data/results/calibration/rnasim/vecme/rnasim_bootstrap_calibration_summary.json
+           (10^5 and 10^6), .../cmaple_0.0001/vecme/100000/maple_bootstrap_calibration_summary.json,
+           .../yule10k/vecme/<n>/calibration_<n>.json (random trees)
+         data/work/calibration/<set>/vecme/<n>/: vecme's outputs
+           <run>.{json,log,host.json}, <run>.nwk (boot: <run>.boottrees)
+           boot.nwk, seed.nwk                   the replicate trees, one per line
+           rep0_seed1.{boot,seed,vs_true,vs_cmaple,vs_maple}.{support.nwk,json}
          <tag>: rnasim_100000, rnasim_1000000, yule10k_1000000, yule10k_10000000, maple_00001_100000
 
     pixi run -e paper python -m paper.run_calibration --sets rnasim_100000 --steps boot --replicates 1-16
@@ -52,16 +59,24 @@ from paper.utils import (
     auc,
     branch_table,
     compare_to_truth,
+    counts_from_supports,
+    link_tree,
     parse_common_args,
     pct,
     read_json,
+    run_folder,
     run_vecme,
     search_options,
     span,
     supports,
+    vecme_record,
+    write_record,
 )
 
+EXPERIMENT = "calibration"
+PROGRAM = "vecme"
 MODEL = "JC69"
+REPLICATE = 0  # the dataset replicate: rep0 of a simulated set; the pandemic set has one alignment
 REFERENCE_SEED = 1  # the reference tree's seed, also the seed of every bootstrap replicate
 N_BOOTSTRAP = 64
 N_REPEATS = 8  # repeat searches with seeds 2..9 on the unchanged alignment
@@ -149,49 +164,80 @@ def files_of(args: Namespace, tag: str) -> dict[str, Path]:
             "maple": Path(f"{stem}_wo_ref_tree.tree"),
         }
     folder = args.datasets_dir / set_name / str(n)
-    return {"alignment": folder / "rep0.fa", "true": folder / "rep0.true.nwk"}
+    return {
+        "alignment": folder / f"rep{REPLICATE}.fa",
+        "true": folder / f"rep{REPLICATE}.true.nwk",
+    }
 
 
-def folder_of(args: Namespace, tag: str) -> Path:
-    """Gives a calibration set's results folder: tag -> data/results/calibration/<set>/<n>."""
+def folder_of(root: Path, tag: str) -> Path:
+    """Gives a calibration set's folder:
+    (results or work dir, tag) -> <root>/calibration/<set>/vecme/<n>."""
     set_name, n = calibration(tag)
-    return args.results_dir / "calibration" / set_name / str(n)
+    return run_folder(root, EXPERIMENT, set_name, PROGRAM, n)
+
+
+def run_name(seed: int, boot: int | None = None) -> str:
+    """Names a run as data/results/README.md does:
+    (seed, bootstrap replicate or None) -> rep0_seed<s>, rep0_seed<s>_boot<rrr>."""
+    name = f"rep{REPLICATE}_seed{seed}"
+    return name if boot is None else f"{name}_boot{boot:03d}"
 
 
 def run_names(args: Namespace) -> dict[str, list[tuple[str, list[str]]]]:
     """Lists the runs of a calibration set by step: args -> {step: [(name, vecme options)]}."""
     seed = ["--seed", str(REFERENCE_SEED)]
     return {
-        "ref": [("ref", [*seed, "--report-full"])],
-        "boot": [(f"boot{r:03d}", [*seed, "-b", f"{r}-{r}"]) for r in args.replicates],
+        "ref": [(run_name(REFERENCE_SEED), seed)],
+        "boot": [(run_name(REFERENCE_SEED, r), [*seed, "-b", f"{r}-{r}"]) for r in args.replicates],
         "seed": [
-            (f"seed{s}", ["--seed", str(s), "--no-branch-lengths"])
+            (run_name(s), ["--seed", str(s), "--no-branch-lengths"])
             for s in range(2, args.repeats + 2)
         ],
     }
 
 
+def write_run(args: Namespace, tag: str, name: str, report: dict) -> None:
+    """Puts a run's tree next to its record, then writes the record:
+    (tag, run, vecme's report) -> <run>.{nwk,json} in the results folder.
+
+    A bootstrap replicate's tree is its .boottrees;
+    its record leaves out that file's path, as vecme_record leaves out the alignment's.
+    """
+    set_name, _ = calibration(tag)
+    work, results = folder_of(args.work_dir, tag), folder_of(args.results_dir, tag)
+    host = read_json(work / f"{name}.host.json")
+    record = vecme_record(report, host, EXPERIMENT, set_name, REPLICATE, None)
+    tree = work / f"{name}.nwk"
+    if "bootstrap" in report:
+        bootstrap = {k: v for k, v in report["bootstrap"].items() if k != "trees"}
+        record["details"]["bootstrap"] = bootstrap
+        tree = work / f"{name}.boottrees"
+    link_tree(tree, results / f"{name}.nwk")
+    write_record(results / f"{name}.json", record)
+
+
 def infer(args: Namespace, tag: str) -> None:
-    """Runs the selected steps' trees of one calibration set unless their reports exist:
-    tag -> trees."""
+    """Runs the selected steps' trees of one calibration set unless their records exist:
+    tag -> records and trees."""
     alignment = files_of(args, tag)["alignment"]
     if not alignment.exists():
         raise FileNotFoundError(
             f"{alignment} is missing: run simulate_data.py or download_data.py first"
         )
-    # Without dedup, the replicate trees hold every sequence, as the reference does
-    common = search_options(args, alignment, MODEL)
+    # Without dedup, the replicate trees hold every sequence, as the reference does;
+    # the full report gives each record its devices, stage times and memory
+    common = [*search_options(args, alignment, MODEL), "--report-full"]
+    work, results = folder_of(args.work_dir, tag), folder_of(args.results_dir, tag)
     for step, runs in run_names(args).items():
         if step not in args.steps:
             continue
         for name, options in runs:
+            if (results / f"{name}.json").exists() and not args.overwrite:
+                continue
             print(f"{tag} {name}", flush=True)
-            run_vecme(
-                args.vecme,
-                [*common, *options],
-                folder_of(args, tag) / name,
-                args.overwrite,
-            )
+            report = run_vecme(args.vecme, [*common, *options], work / name, args.overwrite)
+            write_run(args, tag, name, report)
 
 
 def binary_tree(tree: Path, out: Path) -> Path:
@@ -257,40 +303,50 @@ def compared_to(sup: dict[str, np.ndarray], against: Path, name: str) -> dict[st
 
 
 def score(args: Namespace, tag: str) -> None:
-    """Scores the reference's branches once every tree exists:
-    tag -> <tag>_{boot,seed}_branches.tsv."""
-    folder, files = folder_of(args, tag), files_of(args, tag)
-    names = run_names(args)
-    boot_trees = [folder / f"boot{r:03d}.boottrees" for r in range(1, args.bootstrap + 1)]
-    seed_trees = [folder / f"{name}.nwk" for name, _ in names["seed"]]
-    reference = folder / "ref.nwk"
-    missing = [t for t in [reference, *boot_trees, *seed_trees] if not t.exists()]
+    """Scores the reference's branches once every run has its record:
+    tag -> <tag>_{boot,seed}_branches.tsv, and the reference's vs_true."""
+    work, results = folder_of(args.work_dir, tag), folder_of(args.results_dir, tag)
+    files = files_of(args, tag)
+    ref = run_name(REFERENCE_SEED)
+    boot_runs = [run_name(REFERENCE_SEED, r) for r in range(1, args.bootstrap + 1)]
+    seed_runs = [name for name, _ in run_names(args)["seed"]]
+    missing = [
+        results / f"{name}.json"
+        for name in [ref, *boot_runs, *seed_runs]
+        if not (results / f"{name}.json").exists()
+    ]
     if missing:
         print(
-            f"{tag}: {len(missing)} trees missing (first {missing[0]}); scoring is left to the run that finds them all"
+            f"{tag}: {len(missing)} runs missing (first {missing[0]}); "
+            "scoring is left to the run that finds them all"
         )
         return
-    gather(boot_trees, folder / "boot.nwk", args.overwrite)
-    gather(seed_trees, folder / "seed.nwk", args.overwrite)
+    gather([work / f"{name}.boottrees" for name in boot_runs], work / "boot.nwk", args.overwrite)
+    gather([work / f"{name}.nwk" for name in seed_runs], work / "seed.nwk", args.overwrite)
+    reference = work / f"{ref}.nwk"
     for kind in ("boot", "seed"):
         supports(
             args.vecme,
             reference,
-            folder / f"{kind}.nwk",
-            folder / f"ref.{kind}",
+            work / f"{kind}.nwk",
+            work / f"{ref}.{kind}",
             args.overwrite,
         )
-    true_tree = binary_tree(files["true"], folder / "true.binary.nwk")
+    true_tree = binary_tree(files["true"], work / "true.binary.nwk")
     compare_to_truth(args.vecme, reference, true_tree, args.overwrite)
+    record = read_json(results / f"{ref}.json")
+    if record["vs_true"] is None or args.overwrite:
+        record["vs_true"] = counts_from_supports(read_json(work / f"{ref}.vs_true.json"))
+        write_record(results / f"{ref}.json", record)
     others = [k for k in ("cmaple", "maple") if k in files]
     for k in others:
-        other = binary_tree(files[k], folder / f"{k}.binary.nwk")
-        supports(args.vecme, reference, other, folder / f"ref.vs_{k}", args.overwrite)
+        other = binary_tree(files[k], work / f"{k}.binary.nwk")
+        supports(args.vecme, reference, other, work / f"{ref}.vs_{k}", args.overwrite)
     for kind in ("boot", "seed"):
-        out = folder / f"{tag}_{kind}_branches.tsv"
+        out = results / f"{tag}_{kind}_branches.tsv"
         if out.exists() and not args.overwrite:
             continue
-        support_nwk = folder / f"ref.{kind}.support.nwk"
+        support_nwk = work / f"{ref}.{kind}.support.nwk"
         _, sup = branch_table(support_nwk)
         columns = {
             "node": sup["node"],
@@ -299,10 +355,10 @@ def score(args: Namespace, tag: str) -> None:
             "branch_length": sup["length"],
         }
         columns.update(exact=sup["exact"] / 100.0, tbe=sup["tbe"] / 100.0)
-        columns.update(compared_to(sup, folder / "ref.vs_true.support.nwk", "true"))
+        columns.update(compared_to(sup, work / f"{ref}.vs_true.support.nwk", "true"))
         header, formats = list(COLUMNS), list(FORMATS)
         for k in others:
-            columns.update(compared_to(sup, folder / f"ref.vs_{k}.support.nwk", k))
+            columns.update(compared_to(sup, work / f"{ref}.vs_{k}.support.nwk", k))
             header += [f"delta_{k}", f"{k}_correct", f"{k}_transfer"]
             formats += ["%d", "%d", "%.6f"]
         assert not np.isnan(columns["exact"]).any(), f"{support_nwk}: a branch without support"
@@ -351,7 +407,8 @@ def by_size(d: dict[str, np.ndarray]) -> dict:
 
 def version_of(args: Namespace, tag: str) -> str:
     """Gives the vecme version of a calibration's reference run: tag -> version."""
-    return read_json(folder_of(args, tag) / "ref.json")["version"]
+    record = read_json(folder_of(args.results_dir, tag) / f"{run_name(REFERENCE_SEED)}.json")
+    return record["software"]["version"]
 
 
 def reliability(exact: np.ndarray, ok: np.ndarray) -> list[dict]:
@@ -383,7 +440,7 @@ def rnasim_summary(args: Namespace) -> None:
     summary: dict = {}
     for tag, key in (("rnasim_100000", "N100k"), ("rnasim_1000000", "N1M")):
         for kind in ("boot", "seed"):
-            path = folder_of(args, tag) / f"{tag}_{kind}_branches.tsv"
+            path = folder_of(args.results_dir, tag) / f"{tag}_{kind}_branches.tsv"
             if not path.exists():
                 continue
             d = read_branches(path)
@@ -402,14 +459,16 @@ def rnasim_summary(args: Namespace) -> None:
             summary[f"{key}_{kind}"] = entry
             summary["version"] = version_of(args, tag)
     if summary:
-        write_summary(args, "rnasim_bootstrap_calibration_summary.json", summary)
+        # Both sizes: at the program's level
+        folder = run_folder(args.results_dir, EXPERIMENT, "rnasim", PROGRAM)
+        write_summary(folder / "rnasim_bootstrap_calibration_summary.json", summary)
 
 
 def maple_summary(args: Namespace) -> None:
     """Summarises the pandemic calibration by branch length and size:
     tables -> maple_bootstrap_..._summary.json."""
     tag = "maple_00001_100000"
-    folder = folder_of(args, tag)
+    folder, work = folder_of(args.results_dir, tag), folder_of(args.work_dir, tag)
     paths = [folder / f"{tag}_{kind}_branches.tsv" for kind in ("boot", "seed")]
     if not all(p.exists() for p in paths):
         return
@@ -441,13 +500,13 @@ def maple_summary(args: Namespace) -> None:
         {"bin": label, **stats((boot["p"] >= lo) & (boot["p"] <= hi))}
         for label, lo, hi in SIZE_BINS
     ]
-    report = read_json(folder / "ref.json")
+    record = read_json(folder / f"{run_name(REFERENCE_SEED)}.json")
     summary = {
         "dataset": "MAPLE simulated pandemic (aln_100K_0.0001)",
         "N": int(bl.size + 3),
-        "L": report["details"]["input"]["sites"],
-        "B_boot": count_trees(folder / "boot.nwk"),
-        "S_seed": count_trees(folder / "seed.nwk"),
+        "L": record["sites"],
+        "B_boot": count_trees(work / "boot.nwk"),
+        "S_seed": count_trees(work / "seed.nwk"),
         "total_branches": int(bl.size),
         "wrong_branches_total": int(wrong.sum()),
         "wrong_branches_zero_snp": int((wrong & (bl < REGIMES["zero_snp"][2])).sum()),
@@ -455,15 +514,15 @@ def maple_summary(args: Namespace) -> None:
         "by_size": sizes,
         "reliability": reliability(boot["exact"], boot["correct"] == 1),
         "view": "branches of our reference tree, classified by their estimated length",
-        "version": report["version"],
+        "version": record["software"]["version"],
     }
-    write_summary(args, "maple_bootstrap_calibration_summary.json", summary)
+    write_summary(folder / "maple_bootstrap_calibration_summary.json", summary)
 
 
 def random_tree_summary(args: Namespace, tag: str) -> None:
     """Summarises a random-tree calibration: tables -> calibration_<n>.json."""
     _, n = calibration(tag)
-    folder = folder_of(args, tag)
+    folder, work = folder_of(args.results_dir, tag), folder_of(args.work_dir, tag)
     paths = [folder / f"{tag}_{kind}_branches.tsv" for kind in ("boot", "seed")]
     if not all(p.exists() for p in paths):
         return
@@ -489,8 +548,8 @@ def random_tree_summary(args: Namespace, tag: str) -> None:
         "dataset": f"first random-tree dataset of {n:,} leaves (yule10k rep0, {n})",
         "n_leaves": n,
         "branches": int(ok.size),
-        "bootstrap_trees": count_trees(folder / "boot.nwk"),
-        "repeat_searches": count_trees(folder / "seed.nwk"),
+        "bootstrap_trees": count_trees(work / "boot.nwk"),
+        "repeat_searches": count_trees(work / "seed.nwk"),
         "wrong_branches": int((~ok).sum()),
         "wrong_pct": pct(~ok),
         "auc_exact": auc(exact, ok),
@@ -513,13 +572,11 @@ def random_tree_summary(args: Namespace, tag: str) -> None:
         },
         "version": version_of(args, tag),
     }
-    write_summary(args, f"calibration_{n}.json", summary)
+    write_summary(folder / f"calibration_{n}.json", summary)
 
 
-def write_summary(args: Namespace, name: str, summary: dict) -> None:
-    """Writes a summary next to the calibration folders:
-    (name, summary) -> data/results/calibration/<name>."""
-    out = args.results_dir / "calibration" / name
+def write_summary(out: Path, summary: dict) -> None:
+    """Writes a summary next to the runs it covers: (path, summary) -> None."""
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_text(json.dumps(summary, indent=2) + "\n")
     print(f"wrote {out}")

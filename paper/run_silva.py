@@ -6,7 +6,8 @@ Inputs:  data/datasets/silva144/SILVA_144_SSURef_tax_silva_full_align_trunc.fast
          --arb-dump: the SILVA 144 ARB database as text, made with ARB's tools
          (only for the gtdb step)
 Options: --steps, --replicates, --bootstrap, --max-sites, --min-sites, --rank-first, --seed,
-         --accelerator, --devices, --leaveout-runs, --arb-dump, --fasttree, --workers, --overwrite
+         --accelerator, --devices, --leaveout-runs, --arb-dump, --fasttree, --workers,
+         --results-dir, --work-dir, --overwrite
 Flow:    distinct     the alignment vecme searches: the 1,600 columns most occupied in the
            |          first 50,000 sequences (--max-sites, --rank-first),
            |          the sequences with at least 1,200 valid sites there
@@ -14,17 +15,18 @@ Flow:    distinct     the alignment vecme searches: the 1,600 columns most occup
            |          one sequence per group of identical ones (the paper's representative);
            |          every sequence's taxonomy
            v
-         tree         vecme -s searched.fa -m GTR+GC --seed 1; reattach_left_out puts each
-           |          sequence left out next to its nearest searched sequence (tree.all.nwk)
+         tree         vecme -s searched.fa -m GTR+GC --seed 1 (run seed1); reattach_left_out
+           |          puts each sequence left out next to its nearest searched sequence
+           |          (seed1.all.nwk)
            v
          replicates   vecme -s searched.fa ... -b r-r      (one run per replicate; spread them
            |          with --replicates)
            v
-         supports     vecme -t tree.all.nwk --supports boot.nwk
+         supports     vecme -t seed1.all.nwk --supports seed1_boot.nwk
            |
            v
-         records      the tree of the distinct sequences: support by split size, taxonomic F1, clade depth
-           |          and organelles, the domains in every bootstrap tree, the run records
+         records      the tree of the distinct sequences: support by split size, taxonomic F1,
+           |          clade depth and organelles, the domains in every bootstrap tree
            v
          leaveout     repeat searches, and searches without groups of sequences,
            |          compared with the tree
@@ -32,17 +34,27 @@ Flow:    distinct     the alignment vecme searches: the 1,600 columns most occup
            v
          gtdb         the sequences with a GTDB classification: their own trees
                       (vecme, FastTree with --fasttree) and the tree, scored against GTDB's ranks
-Outputs: data/results/silva/
-           taxonomy.tsv, searched.fa, left_out.fa, distinct.fa, distinct.json
-           tree.{nwk,json} (the searched sequences), tree.all.{nwk,json} (every sequence)
-           boot/rep<r>.{boottrees,json}, boot.nwk, tree.boot.{support.nwk,json}
-           runs.jsonl, silva144_dedup_tbe_summary.json, silva144_dedup_tbe_B100_quantiles.json,
+         Each run (a search) is skipped if its record exists, the other outputs if they exist.
+Outputs: data/results/silva/silva144/                   records and trees (data/results/README.md)
+           vecme/<run>.{json,nwk}                       one record and tree per run:
+                                                        seed1 (the searched sequences),
+                                                        seed1_boot<r> (bootstrap replicate r),
+                                                        leaveout_<name>, gtdb_seed1
+           vecme/seed1.all.nwk                          the tree of every sequence
+           vecme/silva144_dedup_tbe_summary.json, silva144_dedup_tbe_B100_quantiles.json,
            silva144_real_biology_B100.json, domain_arrangements.json
              (the paper's record names and fields)
-           leaveout/runs.json,
-           leaveout/<run>/{tree.{nwk,json}, cmp.{support.nwk,json}, summary.json, branches.npz}
-           gtdb/{gtdb.fa, gtdb_labels.tsv, ours.{nwk,json}, ft_me.nwk, ft_ml.nwk},
+           fasttree_me/gtdb.{json,nwk}, fasttree_ml/gtdb.{json,nwk}
            gtdb_labelled_scores.json
+         data/work/silva/silva144/                      the steps' own outputs
+           taxonomy.tsv, searched.fa, left_out.fa, distinct.fa, distinct.json,
+           gtdb.fa, gtdb_labels.tsv
+           vecme/<run>.{nwk,json,log,host.json}         vecme's outputs (bootstrap: .boottrees)
+           vecme/seed1.all.json                         reattach_left_out's counts
+           vecme/seed1_boot.nwk, seed1.boot.{support.nwk,json}
+           vecme/leaveout_runs.json,
+           vecme/leaveout_<name>.{cmp.support.nwk,cmp.json,summary.json,branches.npz}
+           fasttree_me/gtdb.{nwk,log}, fasttree_ml/gtdb.{nwk,log}
 
     pixi run -e paper python -m paper.run_silva --steps tree replicates --replicates 1-25
 """
@@ -51,10 +63,10 @@ Outputs: data/results/silva/
 
 import gzip
 import hashlib
-import json
 import re
 import shutil
 import subprocess
+import time
 
 from argparse import Namespace
 from collections.abc import Iterator
@@ -66,17 +78,25 @@ import numpy as np
 from paper._config import DEFAULT_DATASETS_DIR, FASTTREE, REATTACH_LEFT_OUT
 from paper.utils import (
     concatenate_trees,
+    cpu_model,
+    link_tree,
+    options_of,
     parse_common_args,
     read_json,
     read_tree,
+    run_folder,
     run_vecme,
     search_options,
     span,
     supports,
+    vecme_record,
     write_json,
+    write_record,
 )
 
 ALIGNMENT = f"{DEFAULT_DATASETS_DIR}/silva144/SILVA_144_SSURef_tax_silva_full_align_trunc.fasta"
+# results/<experiment>/<dataset>/ (data/results/README.md)
+EXPERIMENT, DATASET = "silva", "silva144"
 STEPS = ("distinct", "tree", "replicates", "supports", "records", "leaveout", "gtdb")
 SIZE_BINS = (
     ("2", 2, 2),
@@ -112,6 +132,7 @@ INCERTAE_SEDIS = "Incertae Sedis"  # SILVA's name for an unplaced rank
 MIN_TAXON = 5  # GTDB taxa with fewer labelled sequences are not scored
 # Columns of the GTDB-classified sequences kept: at least this share of A/C/G/T
 GTDB_MIN_OCCUPANCY = 0.10
+GTDB_RUN = "gtdb"  # FastTree's run on the GTDB-classified sequences (it takes no seed)
 CANONICAL = np.full(256, ord("-"), np.uint8)  # the base vecme reads, '-' for a missing site
 for _c, _b in zip(b"ACGTUacgtu", b"ACGTTACGTT"):
     CANONICAL[_c] = _b
@@ -289,50 +310,54 @@ def distinct(
     )
 
 
-def check_distinct(out: Path) -> dict:
+def check_distinct(data: Path, report: Path) -> dict:
     """Checks that the distinct sequences are those vecme searched:
-    results -> distinct.json's record.
+    (the distinct step's folder, the search's report) -> distinct.json's record.
 
     vecme's report counts the sequences it searched and the identical ones it set aside;
     both must match.
     """
-    d, report = (
-        read_json(out / "distinct.json"),
-        read_json(out / "tree.json")["details"]["input"],
+    d, searched = (
+        read_json(data / "distinct.json"),
+        read_json(report)["details"]["input"],
     )
     ours = (d["searched"], d["identical_set_aside"])
-    theirs = (report["sequences"], report["identical_set_aside"])
+    theirs = (searched["sequences"], searched["identical_set_aside"])
     if ours != theirs:
         raise SystemExit(f"distinct.json (searched, set aside) {ours} != vecme's {theirs}")
     return d
 
 
-def reattach(out: Path, tool: str, overwrite: bool) -> None:
+def reattach(data: Path, work: Path, run: str, tool: str, overwrite: bool) -> None:
     """Puts the sequences left out of the search back into its tree:
-    results -> tree.all.nwk, tree.all.json.
+    (the distinct step's folder, vecme's folder, the search) -> <run>.all.nwk, <run>.all.json.
 
     Each joins its nearest searched sequence by zero-length branches
-    (paper/tools/reattach_left_out.cpp, whose counts go to tree.all.json).
+    (paper/tools/reattach_left_out.cpp, whose counts go to <run>.all.json).
     """
-    if not overwrite and (out / "tree.all.json").exists():
+    out = work / f"{run}.all.json"
+    if not overwrite and out.exists():
         return
-    d = read_json(out / "distinct.json")
+    d = read_json(data / "distinct.json")
     if d["left_out"] == 0:
-        shutil.copyfile(out / "tree.nwk", out / "tree.all.nwk")
-        write_json(
-            out / "tree.all.json",
-            {"searched": d["searched"], "left_out": 0, "no_shared_site": 0},
-        )
+        shutil.copyfile(work / f"{run}.nwk", work / f"{run}.all.nwk")
+        write_json(out, {"searched": d["searched"], "left_out": 0, "no_shared_site": 0})
         return
-    files = ("tree.nwk", "searched.fa", "left_out.fa", "tree.all.nwk")
-    with open(out / "tree.all.json.part", "w", encoding="utf-8") as fo:
-        subprocess.run([tool, *(str(out / f) for f in files)], stdout=fo, check=True)
-    (out / "tree.all.json.part").rename(out / "tree.all.json")
+    files = (
+        work / f"{run}.nwk",
+        data / "searched.fa",
+        data / "left_out.fa",
+        work / f"{run}.all.nwk",
+    )
+    part = work / f"{run}.all.json.part"
+    with open(part, "w", encoding="utf-8") as fo:
+        subprocess.run([tool, *(str(f) for f in files)], stdout=fo, check=True)
+    part.rename(out)
 
 
-def read_taxonomy(out: Path) -> dict[str, str]:
-    """Reads every sequence's SILVA taxonomy: results -> {name: path}."""
-    lines = (out / "taxonomy.tsv").read_text(encoding="utf-8").splitlines()
+def read_taxonomy(data: Path) -> dict[str, str]:
+    """Reads every sequence's SILVA taxonomy: the distinct step's folder -> {name: path}."""
+    lines = (data / "taxonomy.tsv").read_text(encoding="utf-8").splitlines()
     return dict(line.split("\t", 1) for line in lines)
 
 
@@ -439,20 +464,21 @@ def branch_rows(tree: dict) -> dict[str, np.ndarray]:
     }
 
 
-def distinct_tree(out: Path) -> dict:
+def distinct_tree(data: Path, work: Path, run: str) -> dict:
     """Reads the tree of the distinct sequences, with the bootstrap supports:
-    results -> tree arrays."""
-    full_tree = read_tree(out / "tree.boot.support.nwk")
-    names = set(fasta_names(out / "distinct.fa"))
+    (the distinct step's folder, vecme's folder, the search) -> tree arrays."""
+    full_tree = read_tree(work / f"{run}.boot.support.nwk")
+    names = set(fasta_names(data / "distinct.fa"))
     return prune(full_tree, np.array([x in names for x in full_tree["names"]]))
 
 
 # ---- Records ----
 
 
-def support_records(tree: dict, out: Path, n_all: int, n_boot: int, version: str) -> None:
+def support_records(tree: dict, out: Path, n_all: int, n_boot: int, version: str, run: str) -> None:
     """Writes the supports by split size:
-    tree of the distinct sequences -> the summary and quantile records."""
+    (tree of the distinct sequences, folder, sequences, bootstrap trees, vecme's version,
+    the search) -> the summary and quantile records."""
     b = branch_rows(tree)
     p, tbe, exact, length = b["p"], b["tbe"], b["exact"], b["length"]
     if np.isnan(tbe).any():
@@ -512,7 +538,7 @@ def support_records(tree: dict, out: Path, n_all: int, n_boot: int, version: str
         | head
         | {
             "version": version,
-            "source": "tree.boot.support.nwk, restricted to distinct.fa",
+            "source": f"{run}.boot.support.nwk, restricted to distinct.fa",
             "bins": quantile_bins,
         },
     )
@@ -665,9 +691,18 @@ def biology(tree: dict, taxonomy: dict[str, str], alpha: float) -> dict:
     return record
 
 
-# Domain arrangements: masks of each distinct sequence,
-# set before the worker processes start (they inherit them)
+# Domain arrangements: masks of each distinct sequence, set by records() in this process and by
+# set_codes() in each worker process of domains()
 CODES: dict[str, int] = {}
+
+
+def set_codes(codes: dict[str, int]) -> None:
+    """Sets the domain codes in a worker process (the pool's initializer): codes -> None.
+
+    Workers started by forkserver or spawn, the default from Python 3.14, do not inherit CODES.
+    """
+    CODES.clear()
+    CODES.update(codes)
 
 
 def domain_codes(taxonomy: dict[str, str], names: list[str]) -> dict[str, int]:
@@ -737,7 +772,7 @@ def replicate_distances(path: Path) -> dict[str, float]:
 def domains(reference: dict, boot: list[Path], workers: int) -> dict:
     """Records the domains' arrangement in the tree and each bootstrap tree:
     (tree, bootstrap trees) -> record."""
-    with Pool(workers) as pool:
+    with Pool(workers, initializer=set_codes, initargs=(dict(CODES),)) as pool:
         bootstrap = pool.map(replicate_distances, boot)
     ref = domain_distances(reference)
     counted = []
@@ -770,27 +805,27 @@ def domains(reference: dict, boot: list[Path], workers: int) -> dict:
     }
 
 
-def records(out: Path, n_boot: int, workers: int) -> None:
+def records(data: Path, work: Path, out: Path, run: str, n_boot: int, workers: int) -> None:
     """Writes the records of the tree and its bootstrap:
-    results -> runs.jsonl and the four records."""
-    d = check_distinct(out)
-    report = read_json(out / "tree.json")
-    tree = distinct_tree(out)
+    (the distinct step's folder, vecme's work and results folders, the search) -> the four records.
+
+    The runs' own records are written as they run.
+    """
+    d = check_distinct(data, work / f"{run}.json")
+    report = read_json(work / f"{run}.json")
+    tree = distinct_tree(data, work, run)
     if len(tree["names"]) != d["distinct"]:
         raise SystemExit(
             f"the tree holds {len(tree['names'])} distinct sequences, distinct.fa {d['distinct']}"
         )
-    support_records(tree, out, d["sequences"], n_boot, report["version"])
-    taxonomy = read_taxonomy(out)
+    support_records(tree, out, d["sequences"], n_boot, report["version"], run)
+    taxonomy = read_taxonomy(data)
     alpha = report["substitution_model"].get("alpha", np.nan)
     write_json(out / "silva144_real_biology_B100.json", biology(tree, taxonomy, alpha))
     CODES.clear()
     CODES.update(domain_codes(taxonomy, tree["names"]))
-    boot = [out / f"boot/rep{r:03d}.boottrees" for r in range(1, n_boot + 1)]
+    boot = [work / f"{run}_boot{r:03d}.boottrees" for r in range(1, n_boot + 1)]
     write_json(out / "domain_arrangements.json", domains(tree, boot, workers))
-    lines = [json.dumps({"run": "rep000"} | report)]
-    lines += [json.dumps({"run": p.stem} | read_json(p.with_suffix(".json"))) for p in boot]
-    (out / "runs.jsonl").write_text("\n".join(lines) + "\n")
     print(f"records: {len(tree['names'])} distinct sequences, {n_boot} bootstrap trees")
 
 
@@ -935,57 +970,63 @@ def leaveout_summary(name: str, n_leaves: int, b: dict[str, np.ndarray]) -> dict
 
 
 def leaveout(
+    data: Path,
+    work: Path,
     out: Path,
+    run: str,
     exe: str,
     args: Namespace,
     seed: int,
     selected: list[str] | None,
     overwrite: bool,
 ) -> None:
-    """Runs the leave-out series: (results, options) -> leaveout/<run>/summary.json per run.
+    """Runs the leave-out series:
+    (the distinct step's folder, vecme's work and results folders, the search, options)
+    -> the record of each run, leaveout_<name>.json, with vs_reference.
 
     Each run searches the distinct sequences it keeps
     (GTR+GC fitted to them; repeat searches: another seed), and every branch of the tree,
     restricted to those sequences, is looked up in the new tree
-    (vecme --supports with the new tree as the one replicate).
+    (vecme --supports with the new tree as the one replicate);
+    the comparison goes to leaveout_<name>.summary.json and .branches.npz in the work folder.
     """
-    check_distinct(out)
-    names = fasta_names(out / "distinct.fa")
-    taxonomy = read_taxonomy(out)
+    check_distinct(data, work / f"{run}.json")
+    names = fasta_names(data / "distinct.fa")
+    taxonomy = read_taxonomy(data)
     cats, runs = leaveout_runs(names, taxonomy)
-    work = out / "leaveout"
-    if overwrite or not (work / "runs.json").exists():
-        write_json(work / "runs.json", {"runs": runs})
-    reference = read_tree(out / "tree.boot.support.nwk")
+    if overwrite or not (work / "leaveout_runs.json").exists():
+        write_json(work / "leaveout_runs.json", {"runs": runs})
+    reference = read_tree(work / f"{run}.boot.support.nwk")
     for spec in runs:
         if selected and spec["name"] not in selected:
             continue
-        d = work / spec["name"]
-        if not overwrite and (d / "summary.json").exists():
+        name = f"leaveout_{spec['name']}"
+        if not overwrite and (out / f"{name}.json").exists():
             continue
         keep = keep_mask(spec, cats)
         subset = set(x for x, k in zip(names, keep) if k)
         if len(subset) < MIN_SEQUENCES:
             print(f"leave-out {spec['name']}: {len(subset)} sequences, not run")
             continue
-        d.mkdir(parents=True, exist_ok=True)
-        fasta = out / "distinct.fa"
+        fasta = data / "distinct.fa"
         if not spec.get("all"):
-            fasta = d / "subset.fa"
-            write_subset(out / "distinct.fa", subset, fasta)
+            fasta = work / f"{name}.fa"
+            write_subset(data / "distinct.fa", subset, fasta)
         options = [
             *search_options(args, fasta, "GTR+GC", dedup=True),
             "--seed",
             str(spec.get("seed", seed)),
             "--report-full",
         ]
-        run_vecme(exe, options, d / "tree", overwrite)
+        report = run_vecme(exe, options, work / name, overwrite)
         if not spec.get("all"):
             fasta.unlink()
-        supports(exe, out / "tree.all.nwk", d / "tree.nwk", d / "cmp", overwrite)
-        compared = read_tree(d / "cmp.support.nwk")
+        supports(
+            exe, work / f"{run}.all.nwk", work / f"{name}.nwk", work / f"{name}.cmp", overwrite
+        )
+        compared = read_tree(work / f"{name}.cmp.support.nwk")
         if compared["names"] != reference["names"] or (compared["size"] != reference["size"]).any():
-            raise SystemExit(f"{d}/cmp.support.nwk is not the tree of tree.boot.support.nwk")
+            raise SystemExit(f"{name}.cmp.support.nwk is not the tree of {run}.boot.support.nwk")
         mask = np.array([x in subset for x in reference["names"]])
         ref_b = branch_rows(prune(reference, mask))
         cmp_b = branch_rows(prune(compared, mask))
@@ -996,14 +1037,18 @@ def leaveout(
             "agree": cmp_b["tbe"],
         }
         branch["delta"] = (1 - branch["agree"] / 100) * (branch["p"] - 1)
-        write_json(d / "summary.json", leaveout_summary(spec["name"], len(subset), branch))
+        summary = leaveout_summary(spec["name"], len(subset), branch)
+        write_json(work / f"{name}.summary.json", summary)
         np.savez_compressed(
-            d / "branches.npz",
+            work / f"{name}.branches.npz",
             p=branch["p"].astype("int32"),
             support=branch["sup"].astype("float32"),
             delta=branch["delta"].astype("float32"),
             exact=branch["exact"],
         )
+        # the branches of the search's tree, on these sequences, that the new tree lacks
+        missed = {"run": run, "missed_pct": 100.0 - summary["identical_pct"]}
+        record_search(report, work, out, name, vs_reference=missed)
         print(
             f"leave-out {spec['name']}: {len(subset)} sequences, {100 * branch['exact'].mean():.1f}% identical"
         )
@@ -1159,8 +1204,70 @@ def score(
     return res
 
 
+def gtdb_fasttree(
+    fasttree: str, options: list[str], program: str, args: Namespace, data: Path
+) -> None:
+    """Builds FastTree's tree of the GTDB-classified sequences unless its record exists:
+    (FastTree, its options, program name, args, the distinct step's folder)
+    -> gtdb.json and gtdb.nwk in the program's results folder.
+
+    FastTree's tree and log (stderr) go to its work folder;
+    the log's first line gives FastTree's version and threads.
+    """
+    work, out = (
+        run_folder(root, EXPERIMENT, DATASET, program) for root in (args.work_dir, args.results_dir)
+    )
+    tree, record = out / f"{GTDB_RUN}.nwk", out / f"{GTDB_RUN}.json"
+    if not args.overwrite and record.exists():
+        return
+    alignment = data / "gtdb.fa"
+    command = [fasttree, *options, str(alignment)]
+    work.mkdir(parents=True, exist_ok=True)
+    log = work / f"{GTDB_RUN}.log"
+    start = time.perf_counter()
+    with (
+        open(work / f"{GTDB_RUN}.nwk", "w", encoding="utf-8") as fo,
+        open(log, "w", encoding="utf-8") as fe,
+    ):
+        subprocess.run(command, stdout=fo, stderr=fe, check=True)
+    wall = time.perf_counter() - start
+    header = log.read_text(encoding="utf-8").partition("\n")[0]
+    version = re.search(r"Version (\S+)", header)
+    threads = re.search(r"OpenMP \((\d+) threads\)", header)
+    link_tree(work / f"{GTDB_RUN}.nwk", tree)
+    write_record(
+        record,
+        {
+            "experiment": EXPERIMENT,
+            "dataset": DATASET,
+            "program": program,
+            "sequences": len(fasta_names(alignment)),
+            "sites": len(next(fasta_records(alignment))[1]),
+            "replicate": None,
+            "seed": None,
+            "software": {
+                "name": "FastTree",
+                "version": version.group(1) if version else None,
+                "options": options_of(command),
+            },
+            "hardware": {
+                "gpus": [],
+                "cpu": cpu_model(),
+                "cpu_threads": int(threads.group(1)) if threads else None,
+            },
+            "start_tree": "own",
+            "time_s": {"wall": wall},
+            "memory_mib": {"host_peak": None, "gpu_peak": None},
+            "bme_length": None,
+            "vs_true": None,
+            "details": {},
+        },
+    )
+
+
 def gtdb(
-    out: Path,
+    data: Path,
+    run: str,
     exe: str,
     args: Namespace,
     seed: int,
@@ -1169,45 +1276,49 @@ def gtdb(
     ow: bool,
 ) -> None:
     """Scores the trees of the GTDB-classified sequences:
-    results -> gtdb/ and gtdb_labelled_scores.json.
+    (the distinct step's folder, the search, options) -> gtdb.fa and gtdb_labels.tsv there,
+    the GTDB runs, gtdb_labelled_scores.json.
 
     Trees: the tree of the distinct sequences restricted to them ("full"),
-    vecme on them alone ("ours"), and FastTree's distance and likelihood trees ("ft_me", "ft_ml")
-    when --fasttree is given or the files exist.
+    vecme on them alone ("ours", run gtdb_seed<s>), and FastTree's distance and likelihood trees
+    ("ft_me", "ft_ml", runs gtdb of fasttree_me and fasttree_ml)
+    when --fasttree is given or their records exist.
     """
-    g = out / "gtdb"
-    if ow or not (g / "gtdb.fa").exists():
+    if ow or not (data / "gtdb.fa").exists():
         if arb_dump is None:
             raise SystemExit(
                 "the gtdb step needs --arb-dump (SILVA 144's ARB database as text, from ARB's tools)"
             )
-        gtdb_sequences(arb_dump, set(fasta_names(out / "distinct.fa")), g)
-    run_vecme(
-        exe,
-        [
-            *search_options(args, g / "gtdb.fa", "GTR+GC", dedup=True),
-            "--seed",
-            str(seed),
-            "--report-full",
-        ],
-        g / "ours",
-        ow,
+        gtdb_sequences(arb_dump, set(fasta_names(data / "distinct.fa")), data)
+    work, out = (
+        run_folder(root, EXPERIMENT, DATASET, "vecme") for root in (args.work_dir, args.results_dir)
     )
-    if fasttree:
-        for tag, options in (("ft_me", ["-nt", "-noml"]), ("ft_ml", ["-nt", "-gtr"])):
-            if ow or not (g / f"{tag}.nwk").exists():
-                with open(g / f"{tag}.nwk", "w", encoding="utf-8") as fo:
-                    subprocess.run([fasttree, *options, str(g / "gtdb.fa")], stdout=fo, check=True)
-    names, tax, sizes, archaea = read_labels(g / "gtdb_labels.tsv")
+    ours = f"gtdb_seed{seed}"
+    options = [
+        *search_options(args, data / "gtdb.fa", "GTR+GC", dedup=True),
+        "--seed",
+        str(seed),
+        "--report-full",
+    ]
+    search(exe, options, work, out, ours, ow)
+    paths = {"ours": out / f"{ours}.nwk"}
+    for tag, program, ft_options in (
+        ("ft_me", "fasttree_me", ["-nt", "-noml"]),
+        ("ft_ml", "fasttree_ml", ["-nt", "-gtr"]),
+    ):
+        paths[tag] = run_folder(args.results_dir, EXPERIMENT, DATASET, program) / f"{GTDB_RUN}.nwk"
+        if fasttree:
+            gtdb_fasttree(fasttree, ft_options, program, args, data)
+    names, tax, sizes, archaea = read_labels(data / "gtdb_labels.tsv")
     index = {x: i for i, x in enumerate(names)}
-    full_tree = distinct_tree(out)
+    full_tree = distinct_tree(data, work, run)
     root = full_tree["parent"].size - 1
     trees = {"full": score(*intervals(full_tree, index), tax, sizes, archaea)}
-    for tag in ("ours", "ft_me", "ft_ml"):
-        if (g / f"{tag}.nwk").exists():
-            trees[tag] = score(*intervals(read_tree(g / f"{tag}.nwk"), index), tax, sizes, archaea)
+    for tag, path in paths.items():
+        if path.exists():
+            trees[tag] = score(*intervals(read_tree(path), index), tax, sizes, archaea)
     write_json(
-        out / "gtdb_labelled_scores.json",
+        args.results_dir / EXPERIMENT / DATASET / "gtdb_labelled_scores.json",
         {
             "n_sequences": len(names),
             "min_taxon": MIN_TAXON,
@@ -1218,6 +1329,40 @@ def gtdb(
 
 
 # ---- Runs ----
+
+
+def record_search(
+    report: dict, work: Path, out: Path, run: str, tree: str = ".nwk", **extra
+) -> None:
+    """Writes the record of a vecme search and puts its tree next to it:
+    (its report, vecme's work and results folders, the run, the suffix of its tree, extra fields)
+    -> <run>.json and <run>.nwk in the results folder.
+
+    The record goes last: a run without it runs again.
+    """
+    link_tree(work / f"{run}{tree}", out / f"{run}.nwk")
+    host = read_json(work / f"{run}.host.json")
+    record = vecme_record(report, host, EXPERIMENT, DATASET, None, None, **extra)
+    write_record(out / f"{run}.json", record)
+
+
+def search(
+    exe: str,
+    options: list[str],
+    work: Path,
+    out: Path,
+    run: str,
+    overwrite: bool,
+    tree: str = ".nwk",
+) -> None:
+    """Runs a vecme search unless its record exists:
+    (vecme, its options without -p, vecme's work and results folders, the run) -> its record.
+
+    vecme writes to the work folder; tree: the suffix of the tree it writes
+    (.boottrees for a bootstrap replicate).
+    """
+    if overwrite or not (out / f"{run}.json").exists():
+        record_search(run_vecme(exe, options, work / run, overwrite), work, out, run, tree)
 
 
 def main() -> None:
@@ -1284,43 +1429,44 @@ def main() -> None:
         "--workers", type=int, default=16, help="processes reading the bootstrap trees"
     )
     args = parser.parse_args()
-    args.results_dir = args.results_dir / "silva"
-    out, exe, ow = args.results_dir, args.vecme, args.overwrite
+    exe, ow = args.vecme, args.overwrite
+    # The distinct step's outputs; vecme's outputs; the runs' records and trees
+    data = args.work_dir / EXPERIMENT / DATASET
+    work = run_folder(args.work_dir, EXPERIMENT, DATASET, "vecme")
+    out = run_folder(args.results_dir, EXPERIMENT, DATASET, "vecme")
+    run = f"seed{args.seed}"
     run_args = [
-        *search_options(args, out / "searched.fa", "GTR+GC", dedup=True),
+        *search_options(args, data / "searched.fa", "GTR+GC", dedup=True),
         "--seed",
         str(args.seed),
         "--report-full",
     ]
     for step in args.steps:
         if step == "distinct":
-            distinct(args.alignment, out, args.max_sites, args.min_sites, args.rank_first, ow)
+            distinct(args.alignment, data, args.max_sites, args.min_sites, args.rank_first, ow)
         elif step == "tree":
-            run_vecme(exe, run_args, out / "tree", ow)
-            reattach(out, args.reattach_left_out, ow)
+            search(exe, run_args, work, out, run, ow)
+            reattach(data, work, run, args.reattach_left_out, ow)
+            link_tree(work / f"{run}.all.nwk", out / f"{run}.all.nwk")
         elif step == "replicates":
             for r in span(args.replicates or f"1-{args.bootstrap}"):
-                run_vecme(
-                    exe,
-                    [*run_args, "-b", f"{r}-{r}"],
-                    out / f"boot/rep{r:03d}",
-                    ow,
-                )
+                boot = f"{run}_boot{r:03d}"
+                search(exe, [*run_args, "-b", f"{r}-{r}"], work, out, boot, ow, ".boottrees")
         elif step == "supports":
-            boot = [out / f"boot/rep{r:03d}.boottrees" for r in range(1, args.bootstrap + 1)]
+            boot = [work / f"{run}_boot{r:03d}.boottrees" for r in range(1, args.bootstrap + 1)]
             supports(
                 exe,
-                out / "tree.all.nwk",
-                concatenate_trees(boot, out / "boot.nwk", ow),
-                out / "tree.boot",
+                work / f"{run}.all.nwk",
+                concatenate_trees(boot, work / f"{run}_boot.nwk", ow),
+                work / f"{run}.boot",
                 ow,
             )
         elif step == "records":
-            records(out, args.bootstrap, args.workers)
+            records(data, work, out, run, args.bootstrap, args.workers)
         elif step == "leaveout":
-            leaveout(out, exe, args, args.seed, args.leaveout_runs, ow)
+            leaveout(data, work, out, run, exe, args, args.seed, args.leaveout_runs, ow)
         elif step == "gtdb":
-            gtdb(out, exe, args, args.seed, args.arb_dump, args.fasttree, ow)
+            gtdb(data, run, exe, args, args.seed, args.arb_dump, args.fasttree, ow)
 
 
 if __name__ == "__main__":

@@ -1,7 +1,7 @@
 """Figs S1, S2, S3: running time, normalised RF distance, host and GPU memory of every method at
 each size, on RNASim, JC10k and random-tree JC.
 
-Inputs:  data/tables/scaling_methods.tsv, scaling.tsv                   (make_tables.py)
+Inputs:  data/tables/scaling_methods.tsv, scaling_host_memory.tsv (c), scaling.tsv  (make_tables.py)
 Options: --tables-dir, --img-dir
 Flow:    each dataset (rnasim -> S1, jc10k -> S2, yule10k -> S3)
            |
