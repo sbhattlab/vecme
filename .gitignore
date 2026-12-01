@@ -28,6 +28,8 @@ jobs/
 CLAUDE.md
 # Local script that packs the Zenodo data record
 scripts/prepare_zenodo.sh
+# Checksum of the packed Zenodo archive
+*.sha256
 # LaTeX version of the paper's tables (local)
 paper/latex/
 # Local working copy of the manuscript
