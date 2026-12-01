@@ -31,6 +31,17 @@ vecme-linux-x86_64/vecme --version
 | GPU    | NVIDIA, compute capability 7.5 to 12.0 (Turing to Blackwell), driver 525 or newer; newer GPUs run its PTX, with a driver for CUDA 12.8 or newer |
 | CPU    | nothing more: without a usable GPU, vecme says why and runs on the CPU                                                                          |
 
+### Conda
+
+vecme is also on [bioconda](https://bioconda.github.io/recipes/vecme/README.html) (Linux x86-64, with the GPU code):
+
+```bash
+conda install -c conda-forge -c bioconda vecme
+vecme --version
+```
+
+It needs glibc 2.17 or newer; the GPU and CPU needs are those of the prebuilt binary.
+
 Otherwise, build it from source.
 
 ### From source
