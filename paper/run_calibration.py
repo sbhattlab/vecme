@@ -3,8 +3,9 @@
 
 Inputs:  data/datasets/<set>/<n>/rep0.fa, rep0.true.nwk                         (simulate_data.py)
          data/datasets/cmaple/simulated/aln_100K_0.0001.maple, tree_100K_0.0001.nwk
-         and the CMAPLE and MAPLE trees
-         aln_100K_0.0001.maple.treefile, aln_100K_0.0001_wo_ref_tree.tree     (download_data.py)
+         and MAPLE's tree aln_100K_0.0001_wo_ref_tree.tree                    (download_data.py)
+         CMAPLE's tree data/results/pandemic/cmaple_0.0001/cmaple/100000/rep0_seed1.nwk
+                                                            (run_baselines.py --run cmaple)
 Options: --sets, --steps, --replicates, --bootstrap, --repeats, --accelerator, --devices,
          --datasets-dir, --cmaple-dir, --results-dir, --work-dir, --vecme, --overwrite
 Flow:    each calibration set
@@ -81,6 +82,7 @@ REFERENCE_SEED = 1  # the reference tree's seed, also the seed of every bootstra
 N_BOOTSTRAP = 64
 N_REPEATS = 8  # repeat searches with seeds 2..9 on the unchanged alignment
 PANDEMIC = "cmaple_0.0001"  # 100,000 sequences, 30,000 sites, mean branch length 1e-4
+CMAPLE_RUN = "rep0_seed1"  # CMAPLE's run of the pandemic set (run_baselines.py --run cmaple)
 
 # tag -> (set, n), as the paper's runs name them;
 # other sizes of a simulated set as <set>_<n> (calibration())
@@ -160,7 +162,8 @@ def files_of(args: Namespace, tag: str) -> dict[str, Path]:
         return {
             "alignment": Path(f"{stem}.maple"),
             "true": args.cmaple_dir / f"tree_{n // 1000}K_{set_name.removeprefix('cmaple_')}.nwk",
-            "cmaple": Path(f"{stem}.maple.treefile"),
+            "cmaple": run_folder(args.results_dir, "pandemic", set_name, "cmaple", n)
+            / f"{CMAPLE_RUN}.nwk",
             "maple": Path(f"{stem}_wo_ref_tree.tree"),
         }
     folder = args.datasets_dir / set_name / str(n)

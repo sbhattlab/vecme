@@ -103,9 +103,9 @@ rescored exactly.
 
 - **Command:** `pixi run -e paper run_calibration`
 - **Requires:** `pixi run build`; `simulate_data` (`rnasim` at 10^5 and 10^6, `yule10k` at 10^6, replicate 0);
-  `download_data --sources cmaple`
+  `download_data --sources cmaple`; `run_baselines --run cmaple` (CMAPLE's tree)
 - **Inputs:** `data/datasets/<set>/<n>/rep0.fa`, `rep0.true.nwk`; `data/datasets/cmaple/simulated/` (the 100K set and
-  CMAPLE's and MAPLE's trees)
+  MAPLE's tree); `data/results/pandemic/cmaple_0.0001/cmaple/100000/rep0_seed1.nwk` (CMAPLE's tree)
 - **Outputs:** `data/results/calibration/<set>/vecme/<n>/`: the runs' records and trees, the per-branch tables and the
   summaries; vecme's outputs and the supports in `data/work/calibration/`
 
