@@ -22,8 +22,8 @@ Outputs: data/tables/tableS<N>_<name>.md, numbered as in the supplement:
          S12 viridian_variants, S13 viridian_thresholds, S14 silva_support, S15 silva_gtdb;
          data/tables/<data>.tsv, the figures' data: scaling, maple, calibration, roc,
          silva_support, silva_gtdb, scaling_methods, scaling_host_memory, fastme_cases, silva_clades,
-         silva_clade_paths, silva_organelles, viridian_substitutions, viridian_resolution,
-         viridian_time, pandemic_branches
+         silva_clade_paths, silva_organelles, silva_leaveout, silva_repeat_recovery,
+         viridian_substitutions, viridian_resolution, viridian_time, pandemic_branches
 
     pixi run -e paper python -m paper.make_tables
     pixi run -e paper python -m paper.make_tables --tables scaling maple --overwrite
@@ -154,6 +154,20 @@ GTDB_TREES = {
     "ft_me": "FastTree, distance stage only",
     "ft_ml": "FastTree, with likelihood",
 }
+# SILVA leave-out series and repeat searches (Figs 4e,f): records in the reference run's folder
+SILVA_LEAVEOUT = "leaveout.json"
+SILVA_BRANCHES = "silva144_dedup_tbe_per_branch.tsv.gz"
+SILVA_REPEATS = "silva144_repeat_search_per_branch.tsv.gz"
+# the kinds of run of the leave-out series
+LEAVEOUT_KINDS = (
+    "repeat search",
+    "phylum left out",
+    "clades left out",
+    "record type left out",
+    "length class left out",
+    "label left out",
+    "one label kept",
+)
 
 # SARS-CoV-2 tables
 VIRIDIAN_THRESHOLDS = (
@@ -1072,6 +1086,96 @@ def table_silva_gtdb(results: Path) -> Outputs:
     return {"tableS15_silva_gtdb.md": rounded(table, decimals), "silva_gtdb.tsv": rows}
 
 
+def table_silva_leaveout(results: Path) -> Outputs:
+    """Collects Fig. 4e's data: results -> {silva_leaveout.tsv}.
+
+    One row per run of the leave-out series: a repeat search, or a search without a group of
+    sequences.
+    The run's tree is compared with the reference tree restricted to the run's sequences by the
+    normalised RF distance (100 - the share of the reference's branches in the run's tree),
+    and so are the repeat searches, restricted to the same sequences;
+    delta_rf_pct is the difference (for a repeat search: with the other repeat searches).
+    """
+    path = run_folder(results, "silva", "silva144", "vecme") / SILVA_LEAVEOUT
+    if not path.exists():
+        raise MissingResults(f"silva_leaveout: no {path}")
+    record = read_json(path)
+    rows = []
+    for run in record["runs"]:
+        if run["kind"] not in LEAVEOUT_KINDS:
+            raise SystemExit(f"{SILVA_LEAVEOUT}: {run['name']}: unknown kind {run['kind']!r}")
+        shares = run["all_branches"]
+        rows.append(
+            {
+                "run": run["name"],
+                "kind": run["kind"],
+                "taxon": run.get("label", ""),
+                "left_out_pct": 100 - run["kept_pct"],
+                "rf_run_pct": 100 - shares["in_run_pct"],
+                "rf_repeat_pct": 100 - shares["floor_pct"],
+                "delta_rf_pct": shares["floor_pct"] - shares["in_run_pct"],
+            }
+        )
+    repeats = [row["run"] for row in rows if row["kind"] == "repeat search"]
+    if repeats != record["repeat_searches"]:
+        raise SystemExit(
+            f"{SILVA_LEAVEOUT}: repeat searches {repeats}, listed as "
+            f"{record['repeat_searches']}"
+        )
+    return {"silva_leaveout.tsv": rows}
+
+
+def table_silva_repeat_recovery(results: Path) -> Outputs:
+    """Collects Fig. 4f's data: results -> {silva_repeat_recovery.tsv}.
+
+    One row per value of exact bootstrap support: the reference tree's branches with that support,
+    and the share of them whose identical split is in a repeat search's tree
+    (mean, lowest and highest over the repeat searches).
+    The repeat searches' shares among the branches with transfer support of at least the leave-out
+    record's threshold are checked against that record.
+    """
+    vecme = run_folder(results, "silva", "silva144", "vecme")
+    paths = {name: vecme / name for name in (SILVA_BRANCHES, SILVA_REPEATS, SILVA_LEAVEOUT)}
+    if missing := [str(path) for path in paths.values() if not path.exists()]:
+        raise MissingResults(f"silva_repeat_recovery: no {', '.join(missing)}")
+    columns = ["branch_id", "smaller_side_p", "exact_support_pct", "tbe_support_pct"]
+    branches = pd.read_csv(paths[SILVA_BRANCHES], sep="\t", usecols=columns)
+    repeats = pd.read_csv(paths[SILVA_REPEATS], sep="\t")
+    record = read_json(paths[SILVA_LEAVEOUT])
+    seeds = record["repeat_searches"]
+    if list(repeats.columns) != ["branch_id", "smaller_side_p", *seeds]:
+        raise SystemExit(
+            f"{SILVA_REPEATS}: columns {list(repeats.columns)}, not the repeat "
+            f"searches {seeds} of {SILVA_LEAVEOUT}"
+        )
+    same = ["branch_id", "smaller_side_p"]
+    if not branches[same].equals(repeats[same]):
+        raise SystemExit(f"{SILVA_REPEATS}: not the branches of {SILVA_BRANCHES}")
+    if not repeats[seeds].isin([0, 1]).all().all():
+        raise SystemExit(f"{SILVA_REPEATS}: values other than 0 and 1")
+    runs = {run["name"]: run for run in record["runs"]}
+    well = branches["tbe_support_pct"] >= record["support_threshold_pct"]
+    for seed in seeds:
+        share = 100 * repeats[seed][well].mean()
+        if abs(share - runs[seed]["in_run_pct"]) > 1e-6:
+            raise SystemExit(
+                f"{SILVA_REPEATS}: {seed} recovers {share:.4f}% of the well-supported "
+                f"branches, {runs[seed]['in_run_pct']:.4f}% in {SILVA_LEAVEOUT}"
+            )
+    by_support = repeats[seeds].groupby(branches["exact_support_pct"])
+    shares = 100 * by_support.mean()
+    rows = pd.DataFrame(
+        {
+            "exact_support_pct": shares.index,
+            "branches": by_support.size().to_numpy(),
+            "recovered_pct": shares.mean(axis=1).to_numpy(),
+            "recovered_min_pct": shares.min(axis=1).to_numpy(),
+            "recovered_max_pct": shares.max(axis=1).to_numpy(),
+        }
+    )
+    return {"silva_repeat_recovery.tsv": rows}
+
+
 def table_seqlen(results: Path) -> Outputs:
     """Builds Table S9 (seqlen): results -> {tableS9_seqlen.md}.
 
@@ -1537,6 +1641,8 @@ TABLES = {
     "silva_clades": table_silva_clades,
     "silva_organelles": table_silva_organelles,
     "silva_gtdb": table_silva_gtdb,
+    "silva_leaveout": table_silva_leaveout,
+    "silva_repeat_recovery": table_silva_repeat_recovery,
     "seqlen": table_seqlen,
     "representative_sensitivity": table_representatives,
     "fastme": table_fastme,

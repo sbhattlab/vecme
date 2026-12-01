@@ -41,6 +41,7 @@ veryfasttree = "4.0.*"
 fasttree = "2.2.*"
 cmaple = "2.0.*"
 tabulate = ">=0.10.0,<0.11"
+seaborn-base = ">=0.13.2,<0.14"
 
 [feature.paper.activation.env]
 PYTHONPATH = "$PIXI_PROJECT_ROOT"
@@ -77,6 +78,8 @@ fig4a_silva_clades = "python -m plots.fig4a_silva_clades"
 fig4b_silva_support = "python -m plots.fig4b_silva_support"
 fig4c_gtdb_recovery = "python -m plots.fig4c_gtdb_recovery"
 fig4d_silva_organelles = "python -m plots.fig4d_silva_organelles"
+fig4e_silva_leaveout = "python -m plots.fig4e_silva_leaveout"
+fig4f_silva_repeat_recovery = "python -m plots.fig4f_silva_repeat_recovery"
 figS1_3_scaling = "python -m plots.figS1_3_scaling"
 figS4_bootstrap_calibration = "python -m plots.figS4_bootstrap_calibration"
 # Fig. 2 with Figs S1-S3 (every method by size) and S4 (bootstrap calibration)
@@ -100,6 +103,8 @@ fig4 = { cmd = "echo 'All fig4 plots done.'", depends-on = [
   "fig4b_silva_support",
   "fig4c_gtdb_recovery",
   "fig4d_silva_organelles",
+  "fig4e_silva_leaveout",
+  "fig4f_silva_repeat_recovery",
 ] }
 
 # ---- DIPPER build environment ------------------------------------------------------------------------

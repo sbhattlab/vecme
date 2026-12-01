@@ -197,6 +197,8 @@ Every table of the paper (`--tables`; default: all).
 | 4b: SILVA 144 branches by support class and split size             | `fig4b_silva_support`           | `run_silva`                       | `silva_support.tsv`                                             |
 | 4c: mean F1 of the GTDB taxa by rank, four trees                   | `fig4c_gtdb_recovery`           | `run_silva`                       | `silva_gtdb.tsv`                                                |
 | 4d: share of each SILVA group placed within Eukaryota, by size     | `fig4d_silva_organelles`        | `run_silva`                       | `silva_organelles.tsv`                                          |
+| 4e: ΔRF of the SILVA leave-out series, by kind and share left out  | `fig4e_silva_leaveout`          | `run_silva`                       | `silva_leaveout.tsv`                                            |
+| 4f: SILVA branches recovered by a repeat search, by exact support  | `fig4f_silva_repeat_recovery`   | `run_silva`                       | `silva_repeat_recovery.tsv`                                     |
 | S1-S3: time, RF error, host and GPU memory of every method         | `figS1_3_scaling`               | `run_benchmarks`, `run_baselines` | `scaling_methods.tsv`, `scaling_host_memory.tsv`, `scaling.tsv` |
 | S4: ROC (a) and branches in the true tree (b) by bootstrap support | `figS4_bootstrap_calibration`   | `run_calibration`                 | `roc.tsv`, `calibration.tsv`                                    |
 
