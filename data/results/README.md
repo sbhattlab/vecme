@@ -97,7 +97,9 @@ GPU-memory sampler and the scoring against the true tree. vecme versions are giv
   another machine and are not used.
 - `gtr_fit`: VecME's GTR+GC fit on an NVIDIA RTX A6000 (version not recorded).
 - `silva`: before 0.1.0, one NVIDIA B200 per run: the reference tree and 100 bootstrap replicates, as summaries (support
-  quantiles, biology, GTDB scores); FastTree's trees of the GTDB subset (machine and version not recorded).
+  quantiles, biology, GTDB scores); FastTree's trees of the GTDB subset (machine and version not recorded). The
+  reference tree itself is `vecme/b200_reference.nwk`: 9,183,096 leaves, every SILVA sequence including identical
+  copies, named by number; `b200_reference_leaves.tsv` gives each leaf's SILVA accession.
 - `viridian`: `vecme/seed1`: vecme 0.1.0 on the workstation's GPU, 29 November 2026; `vecme/b200_gpus1`, `b200_gpus8`:
   before 0.1.0, on one and on eight NVIDIA B200, 24 and 25 November 2026; `cmaple`: CMAPLE 2.0.0 with 12 threads on the
   workstation while other jobs ran (its time is an upper bound); `maple_published`: MAPLE's tree as published.
