@@ -2,7 +2,7 @@
 
 [![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24691281.svg)](https://doi.org/10.5281/zenodo.24691281)
 [![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24690825.svg)](https://doi.org/10.5281/zenodo.24690825)
-[![Bioconda](https://img.shields.io/conda/vn/bioconda/vecme.svg)](https://bioconda.github.io/recipes/vecme/README.html)
+[![Bioconda](https://img.shields.io/conda/vn/bioconda/vecme.svg)](https://anaconda.org/bioconda/vecme)
 
 Repository for _Minimum-evolution tree search for millions of sequences using VecME_, Under review, 2026.
 
@@ -34,7 +34,7 @@ vecme-linux-x86_64/vecme --version
 
 ### Conda
 
-vecme is also on [bioconda](https://bioconda.github.io/recipes/vecme/README.html) (Linux x86-64, with the GPU code):
+vecme is also on [bioconda](https://anaconda.org/bioconda/vecme) (Linux x86-64, with the GPU code):
 
 ```bash
 conda install -c conda-forge -c bioconda vecme
