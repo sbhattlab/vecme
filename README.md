@@ -2,6 +2,7 @@
 
 [![Code DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24691281.svg)](https://doi.org/10.5281/zenodo.24691281)
 [![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24690825.svg)](https://doi.org/10.5281/zenodo.24690825)
+[![Bioconda](https://img.shields.io/conda/vn/bioconda/vecme.svg)](https://anaconda.org/bioconda/vecme)
 
 Repository for _Minimum-evolution tree search for millions of sequences using VecME_, Under review, 2026.
 
@@ -30,6 +31,17 @@ vecme-linux-x86_64/vecme --version
 | System | Linux x86-64 with glibc 2.28 or newer (e.g. RHEL 8, Ubuntu 20.04)                                                                               |
 | GPU    | NVIDIA, compute capability 7.5 to 12.0 (Turing to Blackwell), driver 525 or newer; newer GPUs run its PTX, with a driver for CUDA 12.8 or newer |
 | CPU    | nothing more: without a usable GPU, vecme says why and runs on the CPU                                                                          |
+
+### Conda
+
+vecme is also on [bioconda](https://anaconda.org/bioconda/vecme) (Linux x86-64, with the GPU code):
+
+```bash
+conda install -c conda-forge -c bioconda vecme
+vecme --version
+```
+
+It needs glibc 2.17 or newer; the GPU and CPU needs are those of the prebuilt binary.
 
 Otherwise, build it from source.
 
