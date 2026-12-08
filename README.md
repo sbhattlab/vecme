@@ -4,7 +4,7 @@
 [![Data DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.24690825.svg)](https://doi.org/10.5281/zenodo.24690825)
 [![Bioconda](https://img.shields.io/conda/vn/bioconda/vecme.svg)](https://anaconda.org/bioconda/vecme)
 
-Repository for _Minimum-evolution tree search for millions of sequences using VecME_, Under review, 2026.
+Repository for _Vectorised tree search for evolutionary inference of millions of sequences_, Under review, 2026.
 
 VecME infers phylogenetic trees from aligned DNA sequences by balanced minimum evolution (BME), for up to millions of
 sequences. Trees are encoded as Phylo2Vec integer vectors: every single-integer rearrangement of a window of the tree is
